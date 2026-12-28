@@ -72,6 +72,12 @@ test("the last part of a selector gives the type of an element", () => {
     expectTypeOf(page.getElements(`ul[title="${id}"] > button`)).toEqualTypeOf<
       readonly IButtonElement[]
     >();
+    expectTypeOf(page.getElements('button[a^="b"][c$="d"][e*="f"][g]')).toEqualTypeOf<
+      readonly IButtonElement[]
+    >();
+    expectTypeOf(page.getElements(`form[a*="${id}"] > input`)).toEqualTypeOf<
+      readonly IInputElement[]
+    >();
     expectTypeOf(page.getElements("form > input, ul checkbox.a")).toEqualTypeOf<
       readonly (IInputElement | ICheckboxElement)[]
     >();
@@ -140,7 +146,11 @@ test("a selector with a mistake doesn't compile", () => {
     // @ts-expect-error: no quotes
     page.getElements("li[title=a]");
     // @ts-expect-error: another operator
-    page.getElements('li[title^="a"]');
+    page.getElements('li[title~="a"]');
+    // @ts-expect-error: two operators
+    page.getElements('li[title^$="a"]');
+    // @ts-expect-error: an operator without a value
+    page.getElements("li[title^]");
     // @ts-expect-error: no closing bracket
     page.getElements('li[title="a"');
     // @ts-expect-error: a backslash

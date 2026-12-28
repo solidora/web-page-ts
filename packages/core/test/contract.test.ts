@@ -231,6 +231,24 @@ describe.each(modes)("%s page", (_, create) => {
       expect(idsOf(page.getElements('ul#tasks > li.x[id="two"]'))).toEqual(["two"]);
     });
 
+    it("lists by a part of the value of an attribute", () => {
+      expect(idsOf(page.getElements('a[href^="/he"]'))).toEqual(["help"]);
+      expect(idsOf(page.getElements('a[href$="lp"]'))).toEqual(["help"]);
+      expect(idsOf(page.getElements('a[href*="el"][href^="/help"][href$="/help"]'))).toEqual([
+        "help",
+      ]);
+      expect(page.getElements('a[href^="el"]')).toEqual([]);
+      expect(page.getElements('a[href$="el"]')).toEqual([]);
+      expect(page.getElements('a[href*="le"]')).toEqual([]);
+      expect(page.getElements('a[title*="el"]')).toEqual([]);
+    });
+
+    it.each(["^", "$", "*"] as const)("finds nothing for an empty part with %s=", (operator) => {
+      page.getElement("a#help").setAttribute("title", "");
+      expect(page.getElements(`a[href${operator}=""]`)).toEqual([]);
+      expect(page.getElements(`a[title${operator}=""]`)).toEqual([]);
+    });
+
     it.each(["a b", "a > b, c", "][x]", "#a.b", "it's", "é", "="])(
       "accepts the value %j of an attribute",
       (value) => {
@@ -342,7 +360,13 @@ describe.each(modes)("%s page", (_, create) => {
       'li[id="one]',
       'li[id="o"ne"]',
       'li[id="one" i]',
-      'li[id^="one"]',
+      'li[id~="one"]',
+      'li[id|="one"]',
+      'li[id^ ="one"]',
+      'li[id^$="one"]',
+      'li[^="one"]',
+      "li[id^]",
+      "li[id^=]",
       'li[id="o\\\\ne"]',
       'li[id="o\\ne"]',
       'li[="one"]',

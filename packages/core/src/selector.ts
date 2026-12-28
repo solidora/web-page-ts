@@ -8,6 +8,8 @@ import { assertClassName, assertName, assertObject, assertString, describe } fro
 /** An attribute that an element must have, with this value unless it is `undefined`. */
 interface IAttributeTest {
   readonly name: string;
+  /** What comes before "=": nothing when it is the whole value. */
+  readonly operator: string;
   readonly value: string | undefined;
 }
 
@@ -28,7 +30,7 @@ export type SelectorParts = readonly [...ISelectorPart[], ISelectorPart];
 const LETTER = String.raw`[^\s\0-,./:-@[-^\x60{-\x7f]`;
 // As in CSS, it can't start with a digit, even after "-", nor be only "-".
 const NAME = `(?!-?\\d|-(?!${LETTER}))${LETTER}+`;
-const ATTRIBUTE = String.raw`\[(${NAME})(?:="([^"\\\0\n\f\r]*)")?\]`;
+const ATTRIBUTE = String.raw`\[(${NAME})(?:([$*^]?)="([^"\\\0\n\f\r]*)")?\]`;
 const ATTRIBUTES = `(?:${ATTRIBUTE.replaceAll(/\((?!\?)/g, "(?:")})*`;
 const PART = String.raw`([a-z][a-z\d]*)(?:#(${NAME}))?((?:\.${NAME})*)(${ATTRIBUTES})`;
 
@@ -42,7 +44,11 @@ export function assertKind(kind: unknown): asserts kind is ElementKind {
 }
 
 const readAttributes = (attributes: string): readonly IAttributeTest[] =>
-  Array.from(attributes.matchAll(EACH_ATTRIBUTE), ([, name, value]) => ({ name, value }));
+  Array.from(attributes.matchAll(EACH_ATTRIBUTE), ([, name, operator, value]) => ({
+    name,
+    operator,
+    value,
+  }));
 
 /**
  * Reads one or several selectors, e.g. `"ul#tasks > li.done, li[title]"`.
@@ -85,9 +91,9 @@ export function readIdSelector(selector: unknown): readonly [kind: ElementKind, 
 
 function readAttributeFilter([name, value]: [string, string | true]): IAttributeTest {
   assertName("The name of an attribute", name);
-  if (value === true) return { name, value: undefined };
+  if (value === true) return { name, operator: "", value: undefined };
   assertString(`The attribute ${name}`, value);
-  return { name, value };
+  return { name, operator: "", value };
 }
 
 /**
@@ -116,9 +122,16 @@ function hasClasses(dom: IDomElement, classes: readonly string[]): boolean {
   return classes.every((name) => actual.has(name));
 }
 
-function hasAttribute(dom: IDomElement, { name, value }: IAttributeTest): boolean {
+function isPartOf(actual: string, operator: string, part: string): boolean {
+  if (operator === "^") return actual.startsWith(part);
+  return operator === "$" ? actual.endsWith(part) : actual.includes(part);
+}
+
+function hasAttribute(dom: IDomElement, { name, operator, value }: IAttributeTest): boolean {
   const actual = dom.getAttribute(name);
-  return value === undefined ? actual !== null : actual === value;
+  if (actual === null || value === undefined) return actual !== null;
+  // As in CSS, nothing is a part of no value.
+  return operator === "" ? actual === value : value !== "" && isPartOf(actual, operator, value);
 }
 
 const isPart = (dom: IDomElement, { kind, id, classes, attributes }: ISelectorPart): boolean =>

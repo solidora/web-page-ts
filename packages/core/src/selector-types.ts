@@ -52,8 +52,12 @@ type AreDetails<S extends string> = S extends ""
         ? AreNames<Classes>
         : false;
 
-/** Whether `S` is `"required"` or `"target=\"\""`. */
-type IsAttribute<S extends string> = S extends `${infer Name}=""` ? IsName<Name> : IsName<S>;
+/** Whether `S` is `"required"`, `"target=\"\""`, or has `^=`, `$=` or `*=` instead. */
+type IsAttribute<S extends string> = S extends `${infer Name}${"^" | "$" | "*"}=""`
+  ? IsName<Name>
+  : S extends `${infer Name}=""`
+    ? IsName<Name>
+    : IsName<S>;
 
 /** Whether `S` is what may follow the first `[`: `"required]"`, `"required][target=\"\"]"`... */
 type AreAttributes<S extends string> = S extends `${infer First}][${infer Others}`

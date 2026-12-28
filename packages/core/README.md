@@ -216,18 +216,19 @@ page.getElements('a[target="_blank"]').forEach((link) => link.setAttribute("rel"
 page.getElements("input, textarea").map(({ value }) => value);
 ```
 
-| Selector             | Finds                                          |
-| -------------------- | ---------------------------------------------- |
-| `li`                 | A kind: each part starts with one              |
-| `li#first`           | With this id                                   |
-| `li.done.urgent`     | With these classes, which come after the id    |
-| `input[required]`    | With this attribute, which comes last          |
-| `a[target="_blank"]` | With this exact value, always in double quotes |
-| `ul#tasks button`    | Inside, at any depth                           |
-| `ul#tasks > li`      | Directly inside, with one space on each side   |
-| `input, textarea`    | What any of them finds, in page order          |
+| Selector             | Finds                                                                         |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `li`                 | A kind: each part starts with one                                             |
+| `li#first`           | With this id                                                                  |
+| `li.done.urgent`     | With these classes, which come after the id                                   |
+| `input[required]`    | With this attribute, which comes last                                         |
+| `a[target="_blank"]` | With this exact value, always in double quotes                                |
+| `a[href^="https"]`   | With a value that starts so. `$=` is for its end, and `*=` for any part of it |
+| `ul#tasks button`    | Inside, at any depth                                                          |
+| `ul#tasks > li`      | Directly inside, with one space on each side                                  |
+| `input, textarea`    | What any of them finds, in page order                                         |
 
-The rest of CSS is not there: no `*`, no `+` or `~`, no other test of an attribute such as `^=`, no `:first-child`. An attribute is not what the user typed or checked since: for that, filter the list, as above.
+The rest of CSS is not there: no `*`, no `+` or `~`, no `:first-child`. An attribute is not what the user typed or checked since: for that, filter the list, as above.
 
 As in the DOM, `element.getElements("ul li")` gives what is inside of the element, but its `ul` can be a parent of it.
 
