@@ -1,12 +1,14 @@
 import type {
   CreatableElementKind,
   ElementKind,
+  IElementFilter,
   IElementId,
   IModifierKeys,
   IPointerPosition,
   IWebPageProvider,
   WebPageElements,
 } from "./types.ts";
+import type { ElementIdSelector, ElementSelector, SelectedKind } from "./selector-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
 
 /** What came out of an action of the user. */
@@ -95,10 +97,19 @@ export type ElementUser<K extends ElementKind = ElementKind> = K extends "input"
 export interface IManualElementsGetter {
   /**
    * Every element of this kind inside, in page order, or an empty list. The list doesn't change
-   * afterwards.
-   * @throws {TypeError} If `kind` is unknown.
+   * afterwards. `filter` keeps only those that have some classes and attributes.
+   * @throws {TypeError} If `kind` is unknown, or `filter` has a wrong class or attribute.
    */
-  getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
+  getElements<K extends ElementKind>(kind: K, filter?: IElementFilter): readonly ManualElement<K>[];
+  /**
+   * Every element inside that a CSS selector finds, in page order, or an empty list, e.g.
+   * `getElements("ul#tasks > li.done")` or `getElements("input[required], textarea")`. As in the
+   * DOM, the first parts of the selector can be outside of this element.
+   * @throws {TypeError} If `selector` is not one that `ElementSelector` accepts.
+   */
+  getElements<S extends string>(
+    selector: ElementSelector<S>,
+  ): readonly ManualElements[SelectedKind<S>][];
 }
 
 /** An element of a manual page: the same as in production, and what the user does on it. */
@@ -109,10 +120,19 @@ export type ManualElement<K extends ElementKind = ElementKind> = {
   // Last: the methods above are the ones to use.
   WebPageElements[K];
 
+/** The element of each kind, on a manual page. */
+export type ManualElements = { readonly [K in ElementKind]: ManualElement<K> };
+
 /** A page in memory, whose user is the test. */
 export interface IManualWebPageProvider extends IWebPageProvider {
-  readonly getElement: <K extends ElementKind>(kind: K, by: IElementId) => ManualElement<K>;
-  getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
+  readonly getElement: {
+    <K extends ElementKind>(kind: K, by: IElementId): ManualElement<K>;
+    <S extends string>(selector: ElementIdSelector<S>): ManualElement<SelectedKind<S>>;
+  };
+  getElements<K extends ElementKind>(kind: K, filter?: IElementFilter): readonly ManualElement<K>[];
+  getElements<S extends string>(
+    selector: ElementSelector<S>,
+  ): readonly ManualElements[SelectedKind<S>][];
   readonly createElement: <K extends CreatableElementKind>(kind: K) => ManualElement<K>;
   readonly body: ManualElement<"body">;
   readonly user: IPageUser;

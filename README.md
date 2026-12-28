@@ -13,7 +13,7 @@
   </a>
 </p>
 
-Injectable web pages for TypeScript and JavaScript: find and change elements, and react to clicks, typing and shortcuts.  
+Injectable web pages for TypeScript and JavaScript: find elements with typed CSS selectors, change them, and react to clicks, typing and shortcuts.  
 Swap in deterministic providers when tests need a user who clicks and types, without a browser.  
 It is a small part of the DOM, with the DOM's own names, not a copy of it.
 

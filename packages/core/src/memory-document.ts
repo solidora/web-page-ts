@@ -17,7 +17,8 @@ export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
   }
 
   getElementsByTagName(name: string): readonly MemoryElement[] {
-    return name === "body" ? [this.body] : this.body.getElementsByTagName(name);
+    const inside = this.body.getElementsByTagName(name);
+    return name === "body" || name === "*" ? [this.body, ...inside] : inside;
   }
 
   /** The element with the focus. One that was removed or disabled doesn't have it any more. */

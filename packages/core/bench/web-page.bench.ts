@@ -38,6 +38,12 @@ describe("a manual page", () => {
     }).run();
   });
 
+  test("lists 100 elements with a selector", async ({ bench }) => {
+    await bench("lists 100 elements with a selector", () => {
+      page.getElements("body > ul#list li");
+    }).run();
+  });
+
   test("clicks 100 times", async ({ bench }) => {
     await bench("clicks 100 times", () => {
       for (let index = 0; index < BATCH; index++) last.user.click();

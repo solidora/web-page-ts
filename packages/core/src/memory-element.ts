@@ -95,7 +95,7 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   }
 
   getElementsByTagName(name: string): readonly MemoryElement[] {
-    return this.descendants.filter(({ localName }) => localName === name);
+    return this.descendants.filter(({ localName }) => name === "*" || localName === name);
   }
 
   append(child: MemoryElement): void {

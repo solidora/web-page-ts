@@ -140,6 +140,342 @@ describe.each(modes)("%s page", (_, create) => {
     });
   });
 
+  describe("finding elements with a selector", () => {
+    const idsOf = (elements: readonly { readonly id: string }[]): string[] =>
+      elements.map(({ id }) => id);
+
+    /** `<div class="a"><div class="b"><p id="deep" class="c d"></p></div></div>`, on the page. */
+    const appendNested = (): void => {
+      const [outer, inner, deep] = [
+        page.createElement("div"),
+        page.createElement("div"),
+        page.createElement("p"),
+      ];
+      outer.classList.add("a");
+      inner.classList.add("b");
+      deep.classList.add("c", "d");
+      deep.id = "deep";
+      inner.append(deep);
+      outer.append(inner);
+      page.body.append(outer);
+    };
+
+    it("finds one element by its kind and its id", () => {
+      expect(page.getElement("button#save")).toBe(page.getElement("button", { id: "save" }));
+      expect(page.getElement("checkbox#done").checked).toBe(true);
+      expect(() => page.getElement("button#nope")).toThrow(
+        'The page has no button with the id "nope"',
+      );
+      expect(() => page.getElement("input#done")).toThrow(
+        'The element "done" is of the kind "checkbox", not "input"',
+      );
+    });
+
+    it.each([
+      "button",
+      "li.x",
+      "li#two.x",
+      "ul#tasks li#two",
+      "ul#tasks > li#two",
+      "li#two[title]",
+      "li#two:not(.y)",
+      "li#one, li#two",
+    ])("refuses %j for one element", (selector) => {
+      expect(() => page.getElement(selector as "li#two")).toThrow(
+        new TypeError(
+          `getElement() takes one kind and one id, e.g. "input#name", not "${selector}"`,
+        ),
+      );
+    });
+
+    it("lists by id and by classes", () => {
+      expect(idsOf(page.getElements("li#two"))).toEqual(["two"]);
+      expect(idsOf(page.getElements("li.x"))).toEqual(["two"]);
+      expect(idsOf(page.getElements("li#two.x"))).toEqual(["two"]);
+      expect(page.getElements("li#one.x")).toEqual([]);
+      expect(page.getElements("ul#two")).toEqual([]);
+      expect(idsOf(page.getElements("h1.blue.big"))).toEqual(["title"]);
+      expect(page.getElements("h1.blue.small")).toEqual([]);
+    });
+
+    it("follows the classes and the ids", () => {
+      const one = page.getElement("li#one");
+      one.classList.add("x");
+      expect(idsOf(page.getElements("li.x"))).toEqual(["one", "two"]);
+      one.id = "first";
+      expect(page.getElement("li#first")).toBe(one);
+      one.classList.remove("x");
+      expect(idsOf(page.getElements("li.x"))).toEqual(["two"]);
+    });
+
+    it("lists what is inside, or directly inside", () => {
+      expect(page.getElements("ul#tasks b")).toHaveLength(1);
+      expect(page.getElements("ul#tasks > b")).toEqual([]);
+      expect(page.getElements("ul#tasks > li.x > b")).toHaveLength(1);
+      expect(page.getElements("form b")).toEqual([]);
+      expect(idsOf(page.getElements("body > ul li"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getElements("form > radio"))).toEqual(["red", "blue"]);
+      expect(page.getElements("li li")).toEqual([]);
+    });
+
+    it("lists by attribute", () => {
+      expect(idsOf(page.getElements("a[href]"))).toEqual(["help"]);
+      expect(idsOf(page.getElements('a[href="/help"][tabindex="0"]'))).toEqual(["help"]);
+      expect(idsOf(page.getElements('a[HREF="/help"]'))).toEqual(["help"]);
+      expect(page.getElements("a[title]")).toEqual([]);
+      expect(page.getElements('a[href="/HELP"]')).toEqual([]);
+      expect(page.getElements('a[href="/help"][tabindex="1"]')).toEqual([]);
+      expect(page.getElements('a[title=""]')).toEqual([]);
+      page.getElement("a#help").setAttribute("title", "");
+      expect(idsOf(page.getElements('a#help[title=""]'))).toEqual(["help"]);
+      expect(idsOf(page.getElements('radio[name="color"]'))).toEqual(["red", "blue"]);
+      expect(idsOf(page.getElements('ul#tasks > li.x[id="two"]'))).toEqual(["two"]);
+    });
+
+    it("lists by a part of the value of an attribute", () => {
+      expect(idsOf(page.getElements('a[href^="/he"]'))).toEqual(["help"]);
+      expect(idsOf(page.getElements('a[href$="lp"]'))).toEqual(["help"]);
+      expect(idsOf(page.getElements('a[href*="el"][href^="/help"][href$="/help"]'))).toEqual([
+        "help",
+      ]);
+      expect(page.getElements('a[href^="el"]')).toEqual([]);
+      expect(page.getElements('a[href$="el"]')).toEqual([]);
+      expect(page.getElements('a[href*="le"]')).toEqual([]);
+      expect(page.getElements('a[title*="el"]')).toEqual([]);
+    });
+
+    it.each(["^", "$", "*"] as const)("finds nothing for an empty part with %s=", (operator) => {
+      page.getElement("a#help").setAttribute("title", "");
+      expect(page.getElements(`a[href${operator}=""]`)).toEqual([]);
+      expect(page.getElements(`a[title${operator}=""]`)).toEqual([]);
+    });
+
+    it.each(["a b", "a > b, c", "][x]", "#a.b", "it's", "é", "="])(
+      "accepts the value %j of an attribute",
+      (value) => {
+        const [one, two] = page.getElements("li");
+        one.setAttribute("title", value);
+        two.setAttribute("title", `${value}!`);
+        expect(page.getElements(`li[title="${value}"]`)).toEqual([one]);
+        expect(page.getElements(`b, ul li[title="${value}"][id]`)).toEqual([
+          one,
+          ...page.getElements("b"),
+        ]);
+      },
+    );
+
+    it("lists what doesn't have a class or an attribute", () => {
+      expect(idsOf(page.getElements("li:not(.x)"))).toEqual(["one"]);
+      expect(idsOf(page.getElements("li:not(.y)"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getElements("li.x:not(.y):not([title])"))).toEqual(["two"]);
+      expect(page.getElements("li:not(.y):not(.x):not([id])")).toEqual([]);
+      expect(page.getElements("li:not(.x):not([id])")).toEqual([]);
+      expect(idsOf(page.getElements('li[id]:not([id="two"])'))).toEqual(["one"]);
+      expect(idsOf(page.getElements('li:not([id^="o"])'))).toEqual(["two"]);
+      expect(idsOf(page.getElements('li:not([title=")"])'))).toEqual(["one", "two"]);
+      expect(page.getElements("ul:not(.x) > li")).toHaveLength(2);
+      expect(page.getElements("ul:not([id]) > li")).toEqual([]);
+      expect(idsOf(page.getElements("h1:not(.big), li:not(.x)"))).toEqual(["one"]);
+    });
+
+    it("lists what several selectors find, once and in page order", () => {
+      expect(idsOf(page.getElements("li, h1, textarea"))).toEqual(["title", "notes", "one", "two"]);
+      expect(idsOf(page.getElements("li#two, li#one, li.x"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getElements("radio, input, checkbox"))).toEqual([
+        "name",
+        "done",
+        "red",
+        "blue",
+      ]);
+      expect(idsOf(page.getElements("form > button, ul > button, ul > li.x"))).toEqual([
+        "save",
+        "two",
+      ]);
+      expect(page.getElements("body, table")).toEqual([page.body]);
+      expect(idsOf(page.getElement("ul#tasks").getElements("ul, li, h1"))).toEqual(["one", "two"]);
+    });
+
+    it("tries every parent", () => {
+      appendNested();
+      expect(idsOf(page.getElements("div.a p.c"))).toEqual(["deep"]);
+      expect(idsOf(page.getElements("div.a > div p.d.c"))).toEqual(["deep"]);
+      expect(idsOf(page.getElements("div div > p"))).toEqual(["deep"]);
+      expect(page.getElements("div.a > p")).toEqual([]);
+      expect(page.getElements("div.b div p")).toEqual([]);
+      expect(page.getElements("div div div p")).toEqual([]);
+    });
+
+    it("lists only what an element contains, whose parents count too", () => {
+      const tasks = page.getElement("ul#tasks");
+      expect(idsOf(tasks.getElements("li.x"))).toEqual(["two"]);
+      expect(idsOf(tasks.getElements("body > ul > li"))).toEqual(["one", "two"]);
+      expect(tasks.getElements("ul#tasks")).toEqual([]);
+      expect(page.getElement("form#form").getElements("li.x")).toEqual([]);
+    });
+
+    it.each(["é", "a_b", "-a", "--a", "_", "a-1", "日本"])("accepts the name %j", (name) => {
+      const div = page.createElement("div");
+      div.id = name;
+      div.classList.add(name);
+      page.body.append(div);
+      expect(page.getElement(`div#${name}`)).toBe(div);
+      expect(page.getElements(`div.${name}`)).toEqual([div]);
+      expect(page.getElements(`div#${name}.${name}`)).toEqual([div]);
+    });
+
+    it.each([
+      "",
+      " ",
+      "*",
+      "#one",
+      ".x",
+      "LI",
+      "li#",
+      "li.",
+      "li..x",
+      "li#one#two",
+      "li.x#two",
+      "li#1",
+      "li.-1",
+      "li.-",
+      "li#-.x",
+      "li.- b",
+      "li ",
+      " li",
+      "ul  li",
+      "ul\tli",
+      "ul>li",
+      "ul > > li",
+      "ul >",
+      "> li",
+      "li,b",
+      "li , b",
+      "li,  b",
+      "li, ",
+      ", li",
+      "li, , b",
+      "li, > b",
+      "li + li",
+      "li ~ li",
+      "li:hover",
+      ":not(.x)",
+      "li:not()",
+      "li:not(x)",
+      "li:not(.x",
+      "li:not(.x.y)",
+      "li:not(.x, .y)",
+      "li:not( .x )",
+      "li:not(#two)",
+      "li:not(b)",
+      "li:not(:not(.x))",
+      "li:not([id][title])",
+      "li:not(.x).y",
+      "li:not(.x)[id]",
+      "li:is(.x)",
+      "li:has(b)",
+      "li:NOT(.x)",
+      "[id]",
+      "li[]",
+      "li[id",
+      "li[ id ]",
+      "li[id] [id]",
+      "li[id]#one",
+      "li[id].x",
+      "li[id]b",
+      "li[1]",
+      "li[-]",
+      "li[id=one]",
+      "li[id='one']",
+      "li[id=]",
+      'li[id="one"',
+      'li[id="one]',
+      'li[id="o"ne"]',
+      'li[id="one" i]',
+      'li[id~="one"]',
+      'li[id|="one"]',
+      'li[id^ ="one"]',
+      'li[id^$="one"]',
+      'li[^="one"]',
+      "li[id^]",
+      "li[id^=]",
+      'li[id="o\\\\ne"]',
+      'li[id="o\\ne"]',
+      'li[="one"]',
+      "li#a/b",
+      "li#a\u0001",
+      "li#a\u007f",
+      "li#a@b",
+      "li#a\\.b",
+      "li#a`b",
+      "li#a{b",
+      "li\n",
+      undefined,
+      1,
+    ])("refuses the selector %j", (selector) => {
+      const value = typeof selector === "string" ? JSON.stringify(selector) : String(selector);
+      const error = new TypeError(
+        `A selector must be made of kinds, ids, classes and attributes, e.g. "ul#tasks > li.done", not ${value}`,
+      );
+      expect(() => page.getElements(selector as "li")).toThrow(error);
+      expect(() => page.getElement(selector as "li#one")).toThrow(error);
+    });
+
+    it("lists by classes, even those that a selector can't have", () => {
+      const two = page.getElement("li#two");
+      two.classList.add("md:flex", "w-1/2");
+      expect(page.getElements("li", { classNames: ["md:flex"] })).toEqual([two]);
+      expect(page.getElements("li", { classNames: ["w-1/2", "x"] })).toEqual([two]);
+      expect(page.getElements("li", { classNames: ["x", "y"] })).toEqual([]);
+      expect(page.getElements("ul", { classNames: ["x"] })).toEqual([]);
+      expect(idsOf(page.getElements("li", { classNames: [] }))).toEqual(["one", "two"]);
+    });
+
+    it("lists by attributes, with a value or any", () => {
+      const [one, two] = page.getElements("li");
+      one.setAttribute("title", 'Say "hi"\\\n');
+      two.setAttribute("title", "");
+      two.setAttribute("lang", "true");
+      expect(page.getElements("li", { attributes: { title: 'Say "hi"\\\n' } })).toEqual([one]);
+      expect(page.getElements("li", { attributes: { title: true } })).toEqual([one, two]);
+      expect(page.getElements("li", { attributes: { TITLE: "" } })).toEqual([two]);
+      expect(page.getElements("li", { attributes: { title: true, lang: "true" } })).toEqual([two]);
+      expect(page.getElements("li", { attributes: { title: true, lang: "fr" } })).toEqual([]);
+      expect(page.getElements("li", { attributes: { dir: true } })).toEqual([]);
+      expect(page.getElements("checkbox", { attributes: { checked: true } })).toHaveLength(1);
+    });
+
+    it("lists by classes and attributes, inside of an element", () => {
+      const filter = { classNames: ["x"], attributes: { id: "two" } };
+      expect(idsOf(page.getElement("ul#tasks").getElements("li", filter))).toEqual(["two"]);
+      expect(page.getElement("form#form").getElements("li", filter)).toEqual([]);
+      expect(idsOf(page.getElements("li", {}))).toEqual(["one", "two"]);
+      expect(idsOf(page.getElements("li", undefined))).toEqual(["one", "two"]);
+    });
+
+    it("refuses a wrong filter", () => {
+      const refuse = (filter: unknown, message: string): void =>
+        expect(() => page.getElements("li", filter as object)).toThrow(new TypeError(message));
+      refuse(null, "The filter must be an object, not null");
+      refuse({ classNames: ["a b"] }, 'A class must be a string without spaces, not "a b"');
+      refuse({ attributes: { title: false } }, "The attribute title must be a string, not false");
+      refuse(
+        { attributes: { "": true } },
+        'The name of an attribute must be a string that isn\'t empty, not ""',
+      );
+      expect(() => page.getElements("li.x" as "li", {})).toThrow(
+        new TypeError('There is no kind of element "li.x"'),
+      );
+    });
+
+    it("refuses an unknown kind in any part", () => {
+      const error = new TypeError('There is no kind of element "lli"');
+      expect(() => page.getElements("ul lli.x" as "li")).toThrow(error);
+      expect(() => page.getElements("lli > b" as "li")).toThrow(error);
+      expect(() => page.getElements("li, lli" as "li")).toThrow(error);
+      expect(() => page.getElement("lli#one" as "li#one")).toThrow(error);
+    });
+  });
+
   describe("reading and changing elements", () => {
     it("reads and replaces the text", () => {
       const tasks = page.getElement("ul", { id: "tasks" });
