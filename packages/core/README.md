@@ -32,8 +32,7 @@ Pages are scoped per call site and never leak into unrelated code, making tests 
 ## Features
 
 - **Several modes**: native and manual (your test is the user) - same API for production and tests.
-- **CSS selectors**: find elements by kind, id, classes and parents, e.g. `getElements("ul#tasks > li.done")`.
-- **Checked when compiling**: TypeScript reads the selectors, so an unknown kind or a mistake in the syntax doesn't compile.
+- **Compile-time CSS selectors**: `getElements("ul#tasks > li.done")` gives list items, and a mistake in the selector doesn't compile.
 - **Exact types**: `getElement("input#name")` has a `value`, `getElement("button#save")` has none.
 - **Typed shortcuts**: `"ControlOrMeta+S"` is completed by your editor, and a typo doesn't compile.
 - **A user for your tests**: clicks, typing, shortcuts, drags and choices send the same events as a browser, in the same order.
