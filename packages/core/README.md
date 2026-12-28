@@ -281,10 +281,20 @@ The usual attributes are properties, typed by the kind. One that is missing is a
 
 Addresses, such as `href`, `src` or `action`, are what is written, e.g. `"/help"`: the DOM gives the whole address instead. `autocomplete` is also what is written, where the DOM ignores a value that it doesn't know.
 
+Every element also has `role` and the ARIA attributes, such as `ariaLabel` for `aria-label`. They are texts, or `undefined` when missing, which isn't the same as `"false"`:
+
+```typescript
+const menu = page.getElement("button#menu");
+menu.ariaExpanded = "true"; // a boolean doesn't compile
+menu.ariaExpanded = undefined; // removes it
+```
+
+Those that contain ids, such as `aria-controls`, have no property: use `setAttribute`.
+
 For any other attribute, yours included, use `getAttribute`, `setAttribute` and `removeAttribute`. They accept any name, so a typo compiles:
 
 ```typescript
-country.setAttribute("aria-label", "Country");
+country.setAttribute("aria-controls", "city");
 country.getAttribute("tooltip"); // undefined when it is missing
 ```
 

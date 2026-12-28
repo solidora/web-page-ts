@@ -209,6 +209,9 @@ test("the kind gives the properties of an element", () => {
     expectTypeOf(page.getElements("details, dialog")[0].open).toEqualTypeOf<boolean>();
     expectTypeOf(page.getElements("audio, video")[0].loop).toEqualTypeOf<boolean>();
     expectTypeOf(page.createElement("video").poster).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("li#a").ariaExpanded).toEqualTypeOf<string | undefined>();
+    // @ts-expect-error: the DOM only has texts here
+    page.getElement("li#a").ariaExpanded = true;
     // @ts-expect-error: a sound has no image
     page.createElement("audio").poster = "/a.png";
     // @ts-expect-error: a checkbox has no pattern

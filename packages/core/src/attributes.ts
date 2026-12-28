@@ -1,5 +1,5 @@
 import type { IDomElement } from "./dom.ts";
-import type { ElementKind, IElement, WebPageElements } from "./types.ts";
+import type { ElementKind, IAriaAttributes, IElement, WebPageElements } from "./types.ts";
 import { assertString } from "./validation.ts";
 
 /** What isn't only an attribute, and has code of its own in element.ts. */
@@ -16,8 +16,11 @@ type ComputedPropertyOf<K extends ElementKind> = K extends keyof IComputedProper
   ? IComputedProperties[K]
   : never;
 
-/** A "text" is empty when the element doesn't have the attribute, and a "flag" is `false`. */
-type AttributeType<T> = T extends string ? "text" : "flag";
+/**
+ * When the element doesn't have the attribute, a "text" is empty, a "flag" is `false`, and an
+ * "optional" is `undefined`.
+ */
+type AttributeType<T> = undefined extends T ? "optional" : T extends string ? "text" : "flag";
 
 /** The properties that only some kinds have. */
 type OwnPropertyOf<K extends ElementKind> = Exclude<
@@ -32,7 +35,55 @@ type OwnAttributes = {
   };
 };
 
+const ARIA_ATTRIBUTES: Readonly<Record<keyof IAriaAttributes, "optional">> = {
+  role: "optional",
+  ariaAtomic: "optional",
+  ariaAutoComplete: "optional",
+  ariaBrailleLabel: "optional",
+  ariaBrailleRoleDescription: "optional",
+  ariaBusy: "optional",
+  ariaChecked: "optional",
+  ariaColCount: "optional",
+  ariaColIndex: "optional",
+  ariaColIndexText: "optional",
+  ariaColSpan: "optional",
+  ariaCurrent: "optional",
+  ariaDescription: "optional",
+  ariaDisabled: "optional",
+  ariaExpanded: "optional",
+  ariaHasPopup: "optional",
+  ariaHidden: "optional",
+  ariaInvalid: "optional",
+  ariaKeyShortcuts: "optional",
+  ariaLabel: "optional",
+  ariaLevel: "optional",
+  ariaLive: "optional",
+  ariaModal: "optional",
+  ariaMultiLine: "optional",
+  ariaMultiSelectable: "optional",
+  ariaOrientation: "optional",
+  ariaPlaceholder: "optional",
+  ariaPosInSet: "optional",
+  ariaPressed: "optional",
+  ariaReadOnly: "optional",
+  ariaRelevant: "optional",
+  ariaRequired: "optional",
+  ariaRoleDescription: "optional",
+  ariaRowCount: "optional",
+  ariaRowIndex: "optional",
+  ariaRowIndexText: "optional",
+  ariaRowSpan: "optional",
+  ariaSelected: "optional",
+  ariaSetSize: "optional",
+  ariaSort: "optional",
+  ariaValueMax: "optional",
+  ariaValueMin: "optional",
+  ariaValueNow: "optional",
+  ariaValueText: "optional",
+};
+
 const COMMON_ATTRIBUTES = {
+  ...ARIA_ATTRIBUTES,
   accessKey: "text",
   hidden: "flag",
   id: "text",
@@ -116,15 +167,34 @@ const flagProperty = (attribute: string): PropertyDescriptor => ({
   },
 });
 
+const optionalProperty = (property: string, attribute: string): PropertyDescriptor => ({
+  configurable: true,
+  get(this: IAttributeOwner): string | undefined {
+    return this.dom.getAttribute(attribute) ?? undefined;
+  },
+  set(this: IAttributeOwner, text: unknown) {
+    if (text === undefined) return this.dom.removeAttribute(attribute);
+    assertString(`The ${property}`, text);
+    this.dom.setAttribute(attribute, text);
+  },
+});
+
+const PROPERTIES = {
+  flag: (_: string, attribute: string) => flagProperty(attribute),
+  optional: optionalProperty,
+  text: textProperty,
+};
+
+function attributeOf(property: string): string {
+  if (property === "htmlFor") return "for";
+  return property.toLowerCase().replace(/^aria/, "aria-");
+}
+
 /** Gives to `prototype` a property for each attribute of this kind. */
 export function defineAttributes(prototype: IAttributeOwner, kind: ElementKind): void {
   const own = (OWN_ATTRIBUTES as Partial<Record<ElementKind, object>>)[kind];
   for (const [property, type] of Object.entries({ ...COMMON_ATTRIBUTES, ...own })) {
-    const attribute = property === "htmlFor" ? "for" : property.toLowerCase();
-    Object.defineProperty(
-      prototype,
-      property,
-      type === "text" ? textProperty(property, attribute) : flagProperty(attribute),
-    );
+    const create = PROPERTIES[type as keyof typeof PROPERTIES];
+    Object.defineProperty(prototype, property, create(property, attributeOf(property)));
   }
 }

@@ -154,9 +154,105 @@ export interface IElementsGetter {
   ): readonly WebPageElements[SelectedKind<S>][];
 }
 
+/**
+ * What an element says to assistive tools, such as screen readers. Every value is a text, even
+ * `"true"` or `"2"`. Each property is `undefined` when the element doesn't have the attribute, which
+ * isn't the same as `"false"`. Setting `undefined` removes it.
+ */
+export interface IAriaAttributes {
+  /** What it is for assistive tools, e.g. `"menu"`, when its kind doesn't say it. */
+  role: string | undefined;
+  /** Whether a change is read with all that is around it. */
+  ariaAtomic: string | undefined;
+  /** How a field suggests the end of what the user writes, e.g. `"list"`. */
+  ariaAutoComplete: string | undefined;
+  /** Its name, in braille. */
+  ariaBrailleLabel: string | undefined;
+  /** What it is, in braille. */
+  ariaBrailleRoleDescription: string | undefined;
+  /** Whether it is still changing. */
+  ariaBusy: string | undefined;
+  /** Whether it is checked: `"true"`, `"false"` or `"mixed"`. */
+  ariaChecked: string | undefined;
+  /** How many columns the whole table has. */
+  ariaColCount: string | undefined;
+  /** Its column in the whole table. */
+  ariaColIndex: string | undefined;
+  /** Its column, as a text. */
+  ariaColIndexText: string | undefined;
+  /** How many columns it takes. */
+  ariaColSpan: string | undefined;
+  /** Whether it is the current one, e.g. `"page"` for a link. */
+  ariaCurrent: string | undefined;
+  /** What describes it. */
+  ariaDescription: string | undefined;
+  /** Whether the user can't use it. Unlike `disabled`, it doesn't prevent anything. */
+  ariaDisabled: string | undefined;
+  /** Whether what it opens is open. */
+  ariaExpanded: string | undefined;
+  /** What it opens, e.g. `"menu"`. */
+  ariaHasPopup: string | undefined;
+  /** Whether assistive tools ignore it. */
+  ariaHidden: string | undefined;
+  /** Whether its value is wrong, or how, e.g. `"spelling"`. */
+  ariaInvalid: string | undefined;
+  /** The shortcuts to it, e.g. `"Control+S"`. */
+  ariaKeyShortcuts: string | undefined;
+  /** Its name, when no text on the page gives it. */
+  ariaLabel: string | undefined;
+  /** Its level, e.g. of a title. */
+  ariaLevel: string | undefined;
+  /** How soon its changes are read, e.g. `"polite"`. */
+  ariaLive: string | undefined;
+  /** Whether the user can only use it while it is open. */
+  ariaModal: string | undefined;
+  /** Whether it takes several lines. */
+  ariaMultiLine: string | undefined;
+  /** Whether several of its items can be selected. */
+  ariaMultiSelectable: string | undefined;
+  /** `"horizontal"` or `"vertical"`. */
+  ariaOrientation: string | undefined;
+  /** An example of what to write in it. */
+  ariaPlaceholder: string | undefined;
+  /** Its place in the whole list. */
+  ariaPosInSet: string | undefined;
+  /** Whether it is pressed: `"true"`, `"false"` or `"mixed"`. */
+  ariaPressed: string | undefined;
+  /** Whether the user can't change its value. */
+  ariaReadOnly: string | undefined;
+  /** Which of its changes are read, e.g. `"additions"`. */
+  ariaRelevant: string | undefined;
+  /** Whether it needs a value. */
+  ariaRequired: string | undefined;
+  /** What it is, in words. */
+  ariaRoleDescription: string | undefined;
+  /** How many rows the whole table has. */
+  ariaRowCount: string | undefined;
+  /** Its row in the whole table. */
+  ariaRowIndex: string | undefined;
+  /** Its row, as a text. */
+  ariaRowIndexText: string | undefined;
+  /** How many rows it takes. */
+  ariaRowSpan: string | undefined;
+  /** Whether it is selected. */
+  ariaSelected: string | undefined;
+  /** How many items the whole list has. */
+  ariaSetSize: string | undefined;
+  /** How it is sorted, e.g. `"ascending"`. */
+  ariaSort: string | undefined;
+  /** The highest value. */
+  ariaValueMax: string | undefined;
+  /** The lowest value. */
+  ariaValueMin: string | undefined;
+  /** Its value. */
+  ariaValueNow: string | undefined;
+  /** Its value, as a text. */
+  ariaValueText: string | undefined;
+}
+
 /** An element of the page: the same object each time, so `===` compares two elements. */
 export interface IElement<TKind extends ElementKind = ElementKind>
-  extends IElementsGetter, IPageEventReceiver, IFocusEventReceiver {
+  extends IElementsGetter, IPageEventReceiver, IFocusEventReceiver, IAriaAttributes {
   /** What it is, which TypeScript can use: `if (element.kind === "checkbox") element.checked`. */
   readonly kind: TKind;
   /** Empty when the element has none. */

@@ -674,6 +674,69 @@ describe.each(modes)("%s page", (_, create) => {
       expect(element[property]).toBe(true);
     });
 
+    it.each([
+      ["role", "role"],
+      ["ariaAtomic", "aria-atomic"],
+      ["ariaAutoComplete", "aria-autocomplete"],
+      ["ariaBrailleLabel", "aria-braillelabel"],
+      ["ariaBrailleRoleDescription", "aria-brailleroledescription"],
+      ["ariaBusy", "aria-busy"],
+      ["ariaChecked", "aria-checked"],
+      ["ariaColCount", "aria-colcount"],
+      ["ariaColIndex", "aria-colindex"],
+      ["ariaColIndexText", "aria-colindextext"],
+      ["ariaColSpan", "aria-colspan"],
+      ["ariaCurrent", "aria-current"],
+      ["ariaDescription", "aria-description"],
+      ["ariaDisabled", "aria-disabled"],
+      ["ariaExpanded", "aria-expanded"],
+      ["ariaHasPopup", "aria-haspopup"],
+      ["ariaHidden", "aria-hidden"],
+      ["ariaInvalid", "aria-invalid"],
+      ["ariaKeyShortcuts", "aria-keyshortcuts"],
+      ["ariaLabel", "aria-label"],
+      ["ariaLevel", "aria-level"],
+      ["ariaLive", "aria-live"],
+      ["ariaModal", "aria-modal"],
+      ["ariaMultiLine", "aria-multiline"],
+      ["ariaMultiSelectable", "aria-multiselectable"],
+      ["ariaOrientation", "aria-orientation"],
+      ["ariaPlaceholder", "aria-placeholder"],
+      ["ariaPosInSet", "aria-posinset"],
+      ["ariaPressed", "aria-pressed"],
+      ["ariaReadOnly", "aria-readonly"],
+      ["ariaRelevant", "aria-relevant"],
+      ["ariaRequired", "aria-required"],
+      ["ariaRoleDescription", "aria-roledescription"],
+      ["ariaRowCount", "aria-rowcount"],
+      ["ariaRowIndex", "aria-rowindex"],
+      ["ariaRowIndexText", "aria-rowindextext"],
+      ["ariaRowSpan", "aria-rowspan"],
+      ["ariaSelected", "aria-selected"],
+      ["ariaSetSize", "aria-setsize"],
+      ["ariaSort", "aria-sort"],
+      ["ariaValueMax", "aria-valuemax"],
+      ["ariaValueMin", "aria-valuemin"],
+      ["ariaValueNow", "aria-valuenow"],
+      ["ariaValueText", "aria-valuetext"],
+    ] as const)("reads, changes and removes %s", (property, attribute) => {
+      const element = page.createElement("li");
+      expect(element[property]).toBeUndefined();
+      element.setAttribute(attribute, "false");
+      expect(element[property]).toBe("false");
+      element[property] = "true";
+      expect(element.getAttribute(attribute)).toBe("true");
+      element[property] = "";
+      expect(element[property]).toBe("");
+      for (const wrong of [true, null]) {
+        expect(() => (element[property] = wrong as never)).toThrow(
+          new TypeError(`The ${property} must be a string, not ${wrong}`),
+        );
+      }
+      element[property] = undefined;
+      expect(element.getAttribute(attribute)).toBeUndefined();
+    });
+
     it("has a property only on the kinds that need it", () => {
       const has = (kind: CreatableElementKind, property: string): boolean =>
         property in page.createElement(kind);
