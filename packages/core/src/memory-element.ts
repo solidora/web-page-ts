@@ -41,7 +41,7 @@ function findInitial(list: MemoryElement): MemoryElement | undefined {
 
 /** Whether `parent` is a disabled "fieldset" and `field` isn't in its first "legend". */
 function disables(parent: MemoryElement, field: MemoryElement): boolean {
-  if (parent.kind !== "fieldset" || !parent.hasAttribute("disabled")) return false;
+  if (parent.localName !== "fieldset" || !parent.hasAttribute("disabled")) return false;
   const legend = parent.descendants.find(
     ({ kind, parentElement }) => kind === "legend" && parentElement === parent,
   );
@@ -49,13 +49,13 @@ function disables(parent: MemoryElement, field: MemoryElement): boolean {
 }
 
 function isInDisabledOptgroup({ parentElement }: MemoryElement): boolean {
-  return parentElement?.kind === "optgroup" && parentElement.hasAttribute("disabled");
+  return parentElement?.localName === "optgroup" && parentElement.hasAttribute("disabled");
 }
 
 /** Whether a group that `element` is in disables it. */
 function isInDisabledGroup(element: MemoryElement): boolean {
-  if (element.kind === "option") return isInDisabledOptgroup(element);
-  return CONTROL_KINDS.has(element.kind) && element.ancestry.some((one) => disables(one, element));
+  if (element.localName === "option") return isInDisabledOptgroup(element);
+  return element.ancestry.some((one) => disables(one, element)) && CONTROL_KINDS.has(element.kind);
 }
 
 /** An element of the page in memory: what the DOM's does, for the part that ours needs. */
@@ -94,7 +94,10 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
 
   /** The element and its parents. */
   get ancestry(): readonly MemoryElement[] {
-    return this.#parent === null ? [this] : [this, ...this.#parent.ancestry];
+    const elements: MemoryElement[] = [this];
+    // One list for all the parents: the user's keys and clicks read it many times.
+    for (let one = this.#parent; one !== null; one = one.#parent) elements.push(one);
+    return elements;
   }
 
   get isOnPage(): boolean {
