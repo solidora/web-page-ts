@@ -66,6 +66,21 @@ test("the last part of a selector gives the type of an element", () => {
     expectTypeOf(page.getElements(isDone ? "li.done" : "li")).toEqualTypeOf<
       readonly IElement<"li">[]
     >();
+    expectTypeOf(page.getElements('input.a[required][title="a, b > ul"]')).toEqualTypeOf<
+      readonly IInputElement[]
+    >();
+    expectTypeOf(page.getElements(`ul[title="${id}"] > button`)).toEqualTypeOf<
+      readonly IButtonElement[]
+    >();
+    expectTypeOf(page.getElements("form > input, ul checkbox.a")).toEqualTypeOf<
+      readonly (IInputElement | ICheckboxElement)[]
+    >();
+    for (const field of manual.getElements("input, select")) {
+      if (field.kind === "select") field.user.selectOption("a");
+      else field.user.type("a");
+      // @ts-expect-error: only one of them has it
+      expectTypeOf(field.user.type);
+    }
     expectTypeOf(manual.getElement("input#a").user).toEqualTypeOf<ITextFieldUser>();
     expectTypeOf(manual.getElements("form select.a")[0].user).toEqualTypeOf<ISelectUser>();
     expectTypeOf(manual.body.getElements("form > input")[0].user).toEqualTypeOf<ITextFieldUser>();
@@ -102,12 +117,30 @@ test("a selector with a mistake doesn't compile", () => {
     page.getElements("ul>li");
     // @ts-expect-error: nothing after ">"
     page.getElements("ul > ");
-    // @ts-expect-error: a list of selectors
-    page.getElements("ul, li");
+    // @ts-expect-error: no space after the comma
+    page.getElements("ul,li");
+    // @ts-expect-error: unknown kind in the second selector
+    page.getElements("ul, lli");
+    // @ts-expect-error: nothing after the comma
+    page.getElements("ul, ");
+    // @ts-expect-error: several elements
+    page.getElement("ul#a, ul#b");
     // @ts-expect-error: a pseudo-class
     page.getElements("li:first-child");
-    // @ts-expect-error: an attribute
-    page.getElements("li[title]");
+    // @ts-expect-error: an attribute before a class
+    page.getElements("li[title].a");
+    // @ts-expect-error: no name
+    page.getElements("li[]");
+    // @ts-expect-error: no quotes
+    page.getElements("li[title=a]");
+    // @ts-expect-error: another operator
+    page.getElements('li[title^="a"]');
+    // @ts-expect-error: no closing bracket
+    page.getElements('li[title="a"');
+    // @ts-expect-error: a backslash
+    page.getElements('li[title="\\a"]');
+    // @ts-expect-error: more than an id
+    page.getElement("li#a[title]");
     // @ts-expect-error: any string
     page.getElements(String(Math.random()));
     // @ts-expect-error: closest() takes a kind

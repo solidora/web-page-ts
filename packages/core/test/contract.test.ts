@@ -171,16 +171,21 @@ describe.each(modes)("%s page", (_, create) => {
       );
     });
 
-    it.each(["button", "li.x", "li#two.x", "ul#tasks li#two", "ul#tasks > li#two"])(
-      "refuses %j for one element",
-      (selector) => {
-        expect(() => page.getElement(selector as "li#two")).toThrow(
-          new TypeError(
-            `getElement() takes one kind and one id, e.g. "input#name", not "${selector}"`,
-          ),
-        );
-      },
-    );
+    it.each([
+      "button",
+      "li.x",
+      "li#two.x",
+      "ul#tasks li#two",
+      "ul#tasks > li#two",
+      "li#two[title]",
+      "li#one, li#two",
+    ])("refuses %j for one element", (selector) => {
+      expect(() => page.getElement(selector as "li#two")).toThrow(
+        new TypeError(
+          `getElement() takes one kind and one id, e.g. "input#name", not "${selector}"`,
+        ),
+      );
+    });
 
     it("lists by id and by classes", () => {
       expect(idsOf(page.getElements("li#two"))).toEqual(["two"]);
@@ -210,6 +215,51 @@ describe.each(modes)("%s page", (_, create) => {
       expect(idsOf(page.getElements("body > ul li"))).toEqual(["one", "two"]);
       expect(idsOf(page.getElements("form > radio"))).toEqual(["red", "blue"]);
       expect(page.getElements("li li")).toEqual([]);
+    });
+
+    it("lists by attribute", () => {
+      expect(idsOf(page.getElements("a[href]"))).toEqual(["help"]);
+      expect(idsOf(page.getElements('a[href="/help"][tabindex="0"]'))).toEqual(["help"]);
+      expect(idsOf(page.getElements('a[HREF="/help"]'))).toEqual(["help"]);
+      expect(page.getElements("a[title]")).toEqual([]);
+      expect(page.getElements('a[href="/HELP"]')).toEqual([]);
+      expect(page.getElements('a[href="/help"][tabindex="1"]')).toEqual([]);
+      expect(page.getElements('a[title=""]')).toEqual([]);
+      page.getElement("a#help").setAttribute("title", "");
+      expect(idsOf(page.getElements('a#help[title=""]'))).toEqual(["help"]);
+      expect(idsOf(page.getElements('radio[name="color"]'))).toEqual(["red", "blue"]);
+      expect(idsOf(page.getElements('ul#tasks > li.x[id="two"]'))).toEqual(["two"]);
+    });
+
+    it.each(["a b", "a > b, c", "][x]", "#a.b", "it's", "é", "="])(
+      "accepts the value %j of an attribute",
+      (value) => {
+        const [one, two] = page.getElements("li");
+        one.setAttribute("title", value);
+        two.setAttribute("title", `${value}!`);
+        expect(page.getElements(`li[title="${value}"]`)).toEqual([one]);
+        expect(page.getElements(`b, ul li[title="${value}"][id]`)).toEqual([
+          one,
+          ...page.getElements("b"),
+        ]);
+      },
+    );
+
+    it("lists what several selectors find, once and in page order", () => {
+      expect(idsOf(page.getElements("li, h1, textarea"))).toEqual(["title", "notes", "one", "two"]);
+      expect(idsOf(page.getElements("li#two, li#one, li.x"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getElements("radio, input, checkbox"))).toEqual([
+        "name",
+        "done",
+        "red",
+        "blue",
+      ]);
+      expect(idsOf(page.getElements("form > button, ul > button, ul > li.x"))).toEqual([
+        "save",
+        "two",
+      ]);
+      expect(page.getElements("body, table")).toEqual([page.body]);
+      expect(idsOf(page.getElement("ul#tasks").getElements("ul, li, h1"))).toEqual(["one", "two"]);
     });
 
     it("tries every parent", () => {
@@ -266,11 +316,36 @@ describe.each(modes)("%s page", (_, create) => {
       "ul >",
       "> li",
       "li,b",
-      "li, b",
+      "li , b",
+      "li,  b",
+      "li, ",
+      ", li",
+      "li, , b",
+      "li, > b",
       "li + li",
       "li ~ li",
       "li:hover",
-      "li[id]",
+      "[id]",
+      "li[]",
+      "li[id",
+      "li[ id ]",
+      "li[id] [id]",
+      "li[id]#one",
+      "li[id].x",
+      "li[id]b",
+      "li[1]",
+      "li[-]",
+      "li[id=one]",
+      "li[id='one']",
+      "li[id=]",
+      'li[id="one"',
+      'li[id="one]',
+      'li[id="o"ne"]',
+      'li[id="one" i]',
+      'li[id^="one"]',
+      'li[id="o\\\\ne"]',
+      'li[id="o\\ne"]',
+      'li[="one"]',
       "li#a/b",
       "li#a\u0001",
       "li#a\u007f",
@@ -284,7 +359,7 @@ describe.each(modes)("%s page", (_, create) => {
     ])("refuses the selector %j", (selector) => {
       const value = typeof selector === "string" ? JSON.stringify(selector) : String(selector);
       const error = new TypeError(
-        `A selector must be made of kinds, ids and classes, e.g. "ul#tasks > li.done", not ${value}`,
+        `A selector must be made of kinds, ids, classes and attributes, e.g. "ul#tasks > li.done", not ${value}`,
       );
       expect(() => page.getElements(selector as "li")).toThrow(error);
       expect(() => page.getElement(selector as "li#one")).toThrow(error);
@@ -294,6 +369,7 @@ describe.each(modes)("%s page", (_, create) => {
       const error = new TypeError('There is no kind of element "lli"');
       expect(() => page.getElements("ul lli.x" as "li")).toThrow(error);
       expect(() => page.getElements("lli > b" as "li")).toThrow(error);
+      expect(() => page.getElements("li, lli" as "li")).toThrow(error);
       expect(() => page.getElement("lli#one" as "li#one")).toThrow(error);
     });
   });

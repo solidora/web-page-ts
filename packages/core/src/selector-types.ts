@@ -23,12 +23,21 @@ type AreNames<S extends string> = S extends `${infer First}.${infer Others}`
     : false
   : IsName<S>;
 
-/** What comes before the id and the classes of a part. */
-type KindNameOf<S extends string> = S extends `${infer Name}#${string}`
+/** `S` with nothing between its quotes, as a value can contain what separates the parts. */
+type WithoutValues<S extends string> = S extends `${infer Before}="${infer Value}"${infer After}`
+  ? Value extends `${string}${"\\" | "\n"}${string}`
+    ? "\\"
+    : `${Before}=""${WithoutValues<After>}`
+  : S;
+
+/** What comes before the id, the classes and the attributes of a part. */
+type KindNameOf<S extends string> = S extends `${infer Name}[${string}`
   ? KindNameOf<Name>
-  : S extends `${infer Name}.${string}`
-    ? Name
-    : S;
+  : S extends `${infer Name}#${string}`
+    ? KindNameOf<Name>
+    : S extends `${infer Name}.${string}`
+      ? Name
+      : S;
 
 /** Whether `S` is what may follow a kind: `""`, `"#tasks"`, `".done"`, `"#tasks.done"`... */
 type AreDetails<S extends string> = S extends ""
@@ -43,34 +52,55 @@ type AreDetails<S extends string> = S extends ""
         ? AreNames<Classes>
         : false;
 
-type IsPart<S extends string> =
-  KindNameOf<S> extends infer Kind extends ElementKind
+/** Whether `S` is `"required"` or `"target=\"\""`. */
+type IsAttribute<S extends string> = S extends `${infer Name}=""` ? IsName<Name> : IsName<S>;
+
+/** Whether `S` is what may follow the first `[`: `"required]"`, `"required][target=\"\"]"`... */
+type AreAttributes<S extends string> = S extends `${infer First}][${infer Others}`
+  ? IsAttribute<First> extends true
+    ? AreAttributes<Others>
+    : false
+  : S extends `${infer Only}]`
+    ? IsAttribute<Only>
+    : false;
+
+type IsPart<S extends string> = S extends `${infer Start}[${infer Attributes}`
+  ? AreAttributes<Attributes> extends true
+    ? IsPart<Start>
+    : false
+  : KindNameOf<S> extends infer Kind extends ElementKind
     ? S extends `${Kind}${infer Details}`
       ? AreDetails<Details>
       : false
     : false;
 
-type IsSelector<S extends string> = S extends `${infer First} > ${infer Others}`
-  ? IsSelector<First> extends true
-    ? IsSelector<Others>
+/** Whether each part of `S` is right. All of them have a kind, so any separator can come next. */
+type AreParts<S extends string> = S extends `${infer First}${", " | " > "}${infer Others}`
+  ? AreParts<First> extends true
+    ? AreParts<Others>
     : false
   : S extends `${infer First} ${infer Others}`
     ? IsPart<First> extends true
-      ? IsSelector<Others>
+      ? AreParts<Others>
       : false
     : IsPart<S>;
 
 type LastPartOf<S extends string> = S extends `${string} ${infer Others}` ? LastPartOf<Others> : S;
 
+/** The kind of the last part of each selector of a list. */
+type LastKindsOf<S extends string> = S extends `${infer First}, ${infer Others}`
+  ? KindNameOf<LastPartOf<First>> | LastKindsOf<Others>
+  : KindNameOf<LastPartOf<S>>;
+
 /**
  * `S` itself when it is one of the CSS selectors that a page knows, e.g. `"ul#tasks > li.done"`.
  * Anything else is an error of TypeScript that shows it.
  *
- * Each part is a kind, then an id and classes if needed. A space means "inside", and `" > "`
- * "directly inside".
+ * Each part is a kind, then an id, classes and attributes if needed, in this order. A space means
+ * "inside", `" > "` "directly inside", and `", "` separates several selectors.
  */
 export type ElementSelector<S extends string> =
-  IsSelector<S> extends true ? S : `Not a selector such as "ul#tasks > li.done": ${S}`;
+  AreParts<WithoutValues<S>> extends true ? S : `Not a selector such as "ul#tasks > li.done": ${S}`;
 
 /**
  * `S` itself when it is a kind and an id, e.g. `"input#name"`. Anything else is an error of
@@ -82,6 +112,5 @@ export type ElementIdSelector<S extends string> = S extends `${ElementKind}#${in
     : `Not a kind and an id such as "input#name": ${S}`
   : `Not a kind and an id such as "input#name": ${S}`;
 
-/** The kind of what a selector finds: that of its last part. */
-export type SelectedKind<S extends string> =
-  KindNameOf<LastPartOf<S>> extends infer Kind extends ElementKind ? Kind : never;
+/** The kind of what a selector finds: that of its last part. A list can find several kinds. */
+export type SelectedKind<S extends string> = Extract<LastKindsOf<WithoutValues<S>>, ElementKind>;

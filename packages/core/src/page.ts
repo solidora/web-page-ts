@@ -3,7 +3,7 @@ import type { IDomDocument, IDomElement, IDomEvent } from "./dom.ts";
 import { createElement, type IElementContext } from "./element.ts";
 import { EventReceiver } from "./event-receiver.ts";
 import { kindOf, tagNameOf } from "./kinds.ts";
-import { assertKind, isSelected, readIdSelector, readSelector } from "./selector.ts";
+import { assertKind, isSelected, readIdSelector, readSelectors } from "./selector.ts";
 import type { ElementSelector, SelectedKind } from "./selector-types.ts";
 import type {
   AnyElement,
@@ -94,11 +94,14 @@ class Elements implements IElementContext {
     root: Pick<IDomElement, "getElementsByTagName">,
     selector: string,
   ): readonly AnyElement[] => {
-    const parts = readSelector(selector);
-    const { kind } = parts[parts.length - 1];
-    return Array.from(root.getElementsByTagName(tagNameOf(kind)))
-      .filter((dom) => isSelected(dom, parts))
-      .map((dom) => this.of(kind, dom));
+    const selectors = readSelectors(selector);
+    const [name, ...others] = new Set(
+      selectors.map((parts) => tagNameOf(parts[parts.length - 1].kind)),
+    );
+    // One list for all the selectors, so that the elements are in page order, and only there once.
+    return Array.from(root.getElementsByTagName(others.length === 0 ? name : "*"))
+      .filter((dom) => selectors.some((parts) => isSelected(dom, parts)))
+      .map((dom) => this.of(kindOf(dom) as ElementKind, dom));
   };
 
   readonly closestTo = <K extends ElementKind>(

@@ -132,8 +132,8 @@ export interface IElementsGetter {
   getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][];
   /**
    * Every element inside that a CSS selector finds, in page order, or an empty list, e.g.
-   * `getElements("ul#tasks > li.done")`. As in the DOM, the first parts of the selector can be
-   * outside of this element.
+   * `getElements("ul#tasks > li.done")` or `getElements("input[required], textarea")`. As in the
+   * DOM, the first parts of the selector can be outside of this element.
    * @throws {TypeError} If `selector` is not one that `ElementSelector` accepts.
    */
   getElements<S extends string>(

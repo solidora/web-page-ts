@@ -102,13 +102,13 @@ export interface IManualElementsGetter {
   getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
   /**
    * Every element inside that a CSS selector finds, in page order, or an empty list, e.g.
-   * `getElements("ul#tasks > li.done")`. As in the DOM, the first parts of the selector can be
-   * outside of this element.
+   * `getElements("ul#tasks > li.done")` or `getElements("input[required], textarea")`. As in the
+   * DOM, the first parts of the selector can be outside of this element.
    * @throws {TypeError} If `selector` is not one that `ElementSelector` accepts.
    */
   getElements<S extends string>(
     selector: ElementSelector<S>,
-  ): readonly ManualElement<SelectedKind<S>>[];
+  ): readonly ManualElements[SelectedKind<S>][];
 }
 
 /** An element of a manual page: the same as in production, and what the user does on it. */
@@ -119,6 +119,9 @@ export type ManualElement<K extends ElementKind = ElementKind> = {
   // Last: the methods above are the ones to use.
   WebPageElements[K];
 
+/** The element of each kind, on a manual page. */
+export type ManualElements = { readonly [K in ElementKind]: ManualElement<K> };
+
 /** A page in memory, whose user is the test. */
 export interface IManualWebPageProvider extends IWebPageProvider {
   readonly getElement: {
@@ -128,7 +131,7 @@ export interface IManualWebPageProvider extends IWebPageProvider {
   getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
   getElements<S extends string>(
     selector: ElementSelector<S>,
-  ): readonly ManualElement<SelectedKind<S>>[];
+  ): readonly ManualElements[SelectedKind<S>][];
   readonly createElement: <K extends CreatableElementKind>(kind: K) => ManualElement<K>;
   readonly body: ManualElement<"body">;
   readonly user: IPageUser;

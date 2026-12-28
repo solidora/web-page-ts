@@ -5,11 +5,18 @@ import { isKind, kindOf } from "./kinds.ts";
 import type { ElementKind } from "./types.ts";
 import { describe } from "./validation.ts";
 
-/** One part of a selector, e.g. `li#first.done`. */
-export interface ISelectorPart {
+/** An attribute that an element must have, with this value unless it is `undefined`. */
+interface IAttributeTest {
+  readonly name: string;
+  readonly value: string | undefined;
+}
+
+/** One part of a selector, e.g. `li#first.done[title]`. */
+interface ISelectorPart {
   readonly kind: ElementKind;
   readonly id: string | undefined;
   readonly classes: readonly string[];
+  readonly attributes: readonly IAttributeTest[];
   /** Whether it is directly inside the part before, and not only somewhere inside. */
   readonly isChild: boolean;
 }
@@ -18,32 +25,48 @@ export interface ISelectorPart {
 export type SelectorParts = readonly [...ISelectorPart[], ISelectorPart];
 
 // Any character but spaces, control characters and ASCII punctuation, where "-" and "_" are fine.
+const LETTER = String.raw`[^\s\0-,./:-@[-^\x60{-\x7f]`;
 // As in CSS, it can't start with a digit, even after "-", nor be only "-".
-const NAME = String.raw`(?!-?\d|-(?:[ .]|$))[^\s\0-,./:-@[-^\x60{-\x7f]+`;
-const PART = String.raw`([a-z][a-z\d]*)(?:#(${NAME}))?((?:\.${NAME})*)`;
-const SELECTOR = new RegExp(`^${PART}(?: (?:> )?${PART})*$`);
+const NAME = `(?!-?\\d|-(?!${LETTER}))${LETTER}+`;
+const ATTRIBUTE = String.raw`\[(${NAME})(?:="([^"\\\0\n\f\r]*)")?\]`;
+const ATTRIBUTES = `(?:${ATTRIBUTE.replaceAll(/\((?!\?)/g, "(?:")})*`;
+const PART = String.raw`([a-z][a-z\d]*)(?:#(${NAME}))?((?:\.${NAME})*)(${ATTRIBUTES})`;
+
+const SELECTORS = new RegExp(`^${PART}(?:(?:,| >)? ${PART})*$`);
+const EACH_PART = new RegExp(`(,| >)? ?${PART}`, "g");
+const EACH_ATTRIBUTE = new RegExp(ATTRIBUTE, "g");
 
 /** @throws {TypeError} If `kind` is not one of ours. */
 export function assertKind(kind: unknown): asserts kind is ElementKind {
   if (!isKind(kind)) throw new TypeError(`There is no kind of element ${describe(kind)}`);
 }
 
+const readAttributes = (attributes: string): readonly IAttributeTest[] =>
+  Array.from(attributes.matchAll(EACH_ATTRIBUTE), ([, name, value]) => ({ name, value }));
+
 /**
- * Reads a selector, e.g. `"ul#tasks > li.done"`.
- * @throws {TypeError} If it is not one, or has an unknown kind.
+ * Reads one or several selectors, e.g. `"ul#tasks > li.done, li[title]"`.
+ * @throws {TypeError} If it is something else, or has an unknown kind.
  */
-export function readSelector(selector: unknown): SelectorParts {
-  if (typeof selector !== "string" || !SELECTOR.test(selector)) {
+export function readSelectors(selectors: unknown): readonly SelectorParts[] {
+  if (typeof selectors !== "string" || !SELECTORS.test(selectors)) {
     throw new TypeError(
-      `A selector must be made of kinds, ids and classes, e.g. "ul#tasks > li.done", not ${describe(selector)}`,
+      `A selector must be made of kinds, ids, classes and attributes, e.g. "ul#tasks > li.done", not ${describe(selectors)}`,
     );
   }
-  const found = selector.matchAll(new RegExp(`(> )?${PART}`, "g"));
-  const parts = Array.from(found, ([, child, kind, id, classes]): ISelectorPart => {
+  const all: ISelectorPart[][] = [[]];
+  for (const [, before, kind, id, classes, attributes] of selectors.matchAll(EACH_PART)) {
     assertKind(kind);
-    return { kind, id, classes: classes.split(".").slice(1), isChild: child !== undefined };
-  });
-  return parts as [...ISelectorPart[], ISelectorPart];
+    if (before === ",") all.push([]);
+    all[all.length - 1].push({
+      kind,
+      id,
+      classes: classes.split(".").slice(1),
+      attributes: readAttributes(attributes),
+      isChild: before === " >",
+    });
+  }
+  return all as [...ISelectorPart[], ISelectorPart][];
 }
 
 /**
@@ -51,8 +74,8 @@ export function readSelector(selector: unknown): SelectorParts {
  * @throws {TypeError} If it is something else, even another selector.
  */
 export function readIdSelector(selector: unknown): readonly [kind: ElementKind, id: string] {
-  const [{ kind, id, classes }, ...others] = readSelector(selector);
-  if (id === undefined || classes.length + others.length > 0) {
+  const [{ kind, id, classes, attributes }, ...others] = readSelectors(selector).flat();
+  if (id === undefined || classes.length + attributes.length + others.length > 0) {
     throw new TypeError(
       `getElement() takes one kind and one id, e.g. "input#name", not ${describe(selector)}`,
     );
@@ -60,13 +83,22 @@ export function readIdSelector(selector: unknown): readonly [kind: ElementKind, 
   return [kind, id];
 }
 
-function isPart(dom: IDomElement, { kind, id, classes }: ISelectorPart): boolean {
-  if (kindOf(dom) !== kind) return false;
-  if (id !== undefined && dom.getAttribute("id") !== id) return false;
+function hasClasses(dom: IDomElement, classes: readonly string[]): boolean {
   if (classes.length === 0) return true;
   const actual = readClasses(dom);
   return classes.every((name) => actual.has(name));
 }
+
+function hasAttribute(dom: IDomElement, { name, value }: IAttributeTest): boolean {
+  const actual = dom.getAttribute(name);
+  return value === undefined ? actual !== null : actual === value;
+}
+
+const isPart = (dom: IDomElement, { kind, id, classes, attributes }: ISelectorPart): boolean =>
+  kindOf(dom) === kind &&
+  (id === undefined || dom.getAttribute("id") === id) &&
+  hasClasses(dom, classes) &&
+  attributes.every((attribute) => hasAttribute(dom, attribute));
 
 /** Whether a selector finds `dom`. As in the DOM, all the parents count, up to the page. */
 export function isSelected(dom: IDomElement, parts: readonly ISelectorPart[]): boolean {
