@@ -1,0 +1,7 @@
+/**
+ * Native web page providers: the page that the code runs in, through the browser's `document`.
+ * @module
+ */
+export { createWebPageProvider } from "./native-builder.ts";
+export type { INativeWebPageProviderBuilder, IWebPageProviderBuilder } from "./native-builder.ts";
+export * from "./common.ts";
