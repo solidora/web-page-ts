@@ -160,12 +160,15 @@ describe("the pointer", () => {
     user.pointerDown({ button: 2 });
     user.pointerUp({ button: 2 });
     expect(onClick).not.toHaveBeenCalled();
+    user.pointerDown({ button: 2 });
+    user.pointerUp();
+    expect(onClick).not.toHaveBeenCalled();
     user.pointerDown();
     user.pointerUp({ button: 1 });
     expect(onClick).not.toHaveBeenCalled();
     user.pointerMove();
     user.pointerUp();
-    expect(buttons).toEqual([2, 2, 0, 1, -1, 0]);
+    expect(buttons).toEqual([2, 2, 2, 0, 0, 1, -1, 0]);
     expect(onClick).toHaveBeenCalledOnce();
   });
 
@@ -290,7 +293,9 @@ describe("labels", () => {
 
   it("do nothing when the code prevents the click", () => {
     const page = createPage(labels);
-    page.onClick((event) => event.preventDefault());
+    page.onClick((event) => {
+      if (event.target.kind === "label") event.preventDefault();
+    });
     page.getElement("label", { id: "forDone" }).user.click();
     expect(page.getElement("checkbox", { id: "done" }).checked).toBe(false);
   });
@@ -438,6 +443,14 @@ describe("the keyboard", () => {
       "up name Meta ",
     ]);
     expect(page.getElement("input", { id: "name" }).value).toBe("z");
+  });
+
+  it("gives the name of the key, in lower case for a letter without Shift", () => {
+    const page = createPage(form);
+    const keys: string[] = [];
+    page.onKeyUp(({ key }) => keys.push(key));
+    for (const shortcut of ["S", "F1", "Enter"] as const) page.user.press(shortcut);
+    expect(keys).toEqual(["s", "F1", "Enter"]);
   });
 
   it("says whether the code prevented the key", () => {
@@ -589,6 +602,7 @@ describe("the manual builder", () => {
     ];
     for (const user of users) expect(user?.click()).toEqual({ defaultPrevented: false });
     expect(one.user).not.toHaveProperty("type");
+    expect(one.user).not.toHaveProperty("selectOption");
     expect(page.getElement("input", { id: "name" }).user).not.toHaveProperty("selectOption");
   });
 
@@ -746,5 +760,19 @@ describe("the manual builder", () => {
     expect([button.disabled, button.getAttribute("type")]).toEqual([false, "submit"]);
     expect(page.getElement("option", { id: "c" }).getAttribute("value")).toBe("w");
     expect(page.getElement("textarea", { id: "d" }).value).toBe("x");
+    for (const name of ["type", "class", "disabled"]) {
+      expect(page.getElement("textarea", { id: "d" }).getAttribute(name)).toBeUndefined();
+    }
+  });
+
+  it("can disable each kind of field, and writes the lines of a text area as the DOM does", () => {
+    const kinds = ["button", "checkbox", "input", "option", "radio", "select", "textarea"] as const;
+    const page = createPage((body) =>
+      kinds
+        .reduce((all, kind) => all.withElement(kind, { id: kind, disabled: true }), body)
+        .withElement("textarea", { id: "lines", value: "a\r\nb" }),
+    );
+    for (const kind of kinds) expect(page.getElement(kind, { id: kind }).disabled).toBe(true);
+    expect(page.getElement("textarea", { id: "lines" }).value).toBe("a\nb");
   });
 });

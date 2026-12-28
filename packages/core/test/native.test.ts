@@ -138,6 +138,7 @@ describe("native events", () => {
     const onKey = vi.fn();
     page.onKeyDown(onKey);
     page.onKeyDown("Enter", onKey);
+    page.onKeyDown("S", onKey);
     page.onKeyUp(onKey);
     send(window, "name", new window.Event("keydown", { bubbles: true }));
     send(window, "name", new window.Event("keyup", { bubbles: true }));

@@ -111,7 +111,9 @@ describe.each(modes)("%s page", (_, create) => {
       expect(() => page.getElement("button", "save" as never)).toThrow(
         new TypeError('What to find must be an object, not "save"'),
       );
-      expect(() => page.getElement("button", null as never)).toThrow(TypeError);
+      expect(() => page.getElement("button", null as never)).toThrow(
+        new TypeError("What to find must be an object, not null"),
+      );
     });
 
     it("lists the elements of a kind in page order", () => {
@@ -212,6 +214,8 @@ describe.each(modes)("%s page", (_, create) => {
       expect(() => save.classList.toggle("")).toThrow(TypeError);
       expect(() => save.classList.add(1 as never)).toThrow(TypeError);
       expect(save.getAttribute("class")).toBeUndefined();
+      save.classList.add("ok");
+      expect(save.getAttribute("class")).toBe("ok");
     });
 
     it("disables and enables", () => {
@@ -276,6 +280,16 @@ describe.each(modes)("%s page", (_, create) => {
       expect(other.value).toBe("c");
     });
 
+    it("has the options of its groups, with the spaces of their text collapsed", () => {
+      const list = page.createElement("select");
+      const group = page.createElement("optgroup");
+      const option = page.createElement("option");
+      option.textContent = " New\n  York ";
+      group.append(option);
+      list.append(group);
+      expect(list.value).toBe("New York");
+    });
+
     it("checks a checkbox and one radio button of each group", () => {
       const done = page.getElement("checkbox", { id: "done" });
       const red = page.getElement("radio", { id: "red" });
@@ -287,6 +301,30 @@ describe.each(modes)("%s page", (_, create) => {
       blue.value = "b";
       expect([done.checked, red.checked, blue.checked]).toEqual([false, false, true]);
       expect(blue.value).toBe("b");
+    });
+
+    it("only unchecks the radio buttons of the same name", () => {
+      const form = page.getElement("form", { id: "form" });
+      const red = page.getElement("radio", { id: "red" });
+      const blue = page.getElement("radio", { id: "blue" });
+      const box = page.createElement("checkbox");
+      const [first, second] = [0, 1].map(() => page.createElement("radio"));
+      box.setAttribute("name", "color");
+      form.append(box, first, second);
+      blue.checked = false;
+      for (const field of [box, first, second]) field.checked = true;
+      expect([red, box, first, second].map(({ checked }) => checked)).toEqual(Array(4).fill(true));
+      blue.checked = true;
+      expect([red.checked, box.checked]).toEqual([false, true]);
+    });
+
+    it("follows the attribute of a checkbox that nothing changed", () => {
+      const box = page.createElement("checkbox");
+      box.setAttribute("checked", "");
+      page.body.append(box);
+      expect(box.checked).toBe(true);
+      box.removeAttribute("checked");
+      expect(box.checked).toBe(false);
     });
 
     it("unchecks the radio buttons of the group that a checked one joins", () => {
@@ -312,17 +350,27 @@ describe.each(modes)("%s page", (_, create) => {
       const name = page.getElement("input", { id: "name" });
       const red = page.getElement("radio", { id: "red" });
       const wrong = 1 as never;
-      const attempts: (() => void)[] = [
-        () => (name.id = wrong),
-        () => (name.textContent = wrong),
-        () => (name.value = wrong),
-        () => (red.value = wrong),
-        () => name.setAttribute("title", wrong),
-        () => name.setAttribute("", ""),
-        () => name.getAttribute(wrong),
-        () => name.removeAttribute(wrong),
+      const attribute = "The name of an attribute must be a string that isn't empty, not";
+      const attempts: [string, () => void][] = [
+        ["The id must be a string, not 1", () => (name.id = wrong)],
+        ["The text must be a string, not 1", () => (name.textContent = wrong)],
+        ["The value must be a string, not 1", () => (name.value = wrong)],
+        ["The value must be a string, not 1", () => (red.value = wrong)],
+        [
+          "The value of an attribute must be a string, not 1",
+          () => name.setAttribute("title", wrong),
+        ],
+        [`${attribute} ""`, () => name.setAttribute("", "")],
+        [`${attribute} 1`, () => name.getAttribute(wrong)],
+        [`${attribute} 1`, () => name.removeAttribute(wrong)],
       ];
-      for (const attempt of attempts) expect(attempt).toThrow(TypeError);
+      for (const [message, attempt] of attempts) expect(attempt).toThrow(new TypeError(message));
+    });
+
+    it("shows its kind but not the whole page when it is printed", () => {
+      const keys = Object.keys(page.getElement("button", { id: "save" }));
+      expect(keys).toContain("kind");
+      expect(keys).not.toContain("dom");
     });
   });
 
@@ -386,6 +434,7 @@ describe.each(modes)("%s page", (_, create) => {
       notes.focus();
       help.focus();
       save.blur();
+      expect(log).toEqual(["focus:notes", "blur:notes", "focus:help"]);
       help.blur();
       help.blur();
       expect(log).toEqual(["focus:notes", "blur:notes", "focus:help", "blur:help"]);
@@ -404,6 +453,22 @@ describe.each(modes)("%s page", (_, create) => {
       title.setAttribute("tabindex", "-1");
       title.focus();
       expect(log).toEqual(["focus:title"]);
+      name.focus();
+      expect(log).toEqual(["focus:title"]);
+    });
+
+    it("goes to a link, but not to another element with an address", () => {
+      const log: string[] = [];
+      const link = page.createElement("a");
+      const title = page.getElement("h1", { id: "title" });
+      page.body.append(link);
+      recordFocus(log, link, title);
+      link.id = "link";
+      for (const element of [title, link]) {
+        element.setAttribute("href", "/");
+        element.focus();
+      }
+      expect(log).toEqual(["focus:link"]);
     });
 
     it("goes where a listener sends it", () => {
