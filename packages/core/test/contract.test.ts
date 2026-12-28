@@ -365,6 +365,53 @@ describe.each(modes)("%s page", (_, create) => {
       expect(() => page.getElement(selector as "li#one")).toThrow(error);
     });
 
+    it("lists by classes, even those that a selector can't have", () => {
+      const two = page.getElement("li#two");
+      two.classList.add("md:flex", "w-1/2");
+      expect(page.getElements("li", { classNames: ["md:flex"] })).toEqual([two]);
+      expect(page.getElements("li", { classNames: ["w-1/2", "x"] })).toEqual([two]);
+      expect(page.getElements("li", { classNames: ["x", "y"] })).toEqual([]);
+      expect(page.getElements("ul", { classNames: ["x"] })).toEqual([]);
+      expect(idsOf(page.getElements("li", { classNames: [] }))).toEqual(["one", "two"]);
+    });
+
+    it("lists by attributes, with a value or any", () => {
+      const [one, two] = page.getElements("li");
+      one.setAttribute("title", 'Say "hi"\\\n');
+      two.setAttribute("title", "");
+      two.setAttribute("lang", "true");
+      expect(page.getElements("li", { attributes: { title: 'Say "hi"\\\n' } })).toEqual([one]);
+      expect(page.getElements("li", { attributes: { title: true } })).toEqual([one, two]);
+      expect(page.getElements("li", { attributes: { TITLE: "" } })).toEqual([two]);
+      expect(page.getElements("li", { attributes: { title: true, lang: "true" } })).toEqual([two]);
+      expect(page.getElements("li", { attributes: { title: true, lang: "fr" } })).toEqual([]);
+      expect(page.getElements("li", { attributes: { dir: true } })).toEqual([]);
+      expect(page.getElements("checkbox", { attributes: { checked: true } })).toHaveLength(1);
+    });
+
+    it("lists by classes and attributes, inside of an element", () => {
+      const filter = { classNames: ["x"], attributes: { id: "two" } };
+      expect(idsOf(page.getElement("ul#tasks").getElements("li", filter))).toEqual(["two"]);
+      expect(page.getElement("form#form").getElements("li", filter)).toEqual([]);
+      expect(idsOf(page.getElements("li", {}))).toEqual(["one", "two"]);
+      expect(idsOf(page.getElements("li", undefined))).toEqual(["one", "two"]);
+    });
+
+    it("refuses a wrong filter", () => {
+      const refuse = (filter: unknown, message: string): void =>
+        expect(() => page.getElements("li", filter as object)).toThrow(new TypeError(message));
+      refuse(null, "The filter must be an object, not null");
+      refuse({ classNames: ["a b"] }, 'A class must be a string without spaces, not "a b"');
+      refuse({ attributes: { title: false } }, "The attribute title must be a string, not false");
+      refuse(
+        { attributes: { "": true } },
+        'The name of an attribute must be a string that isn\'t empty, not ""',
+      );
+      expect(() => page.getElements("li.x" as "li", {})).toThrow(
+        new TypeError('There is no kind of element "li.x"'),
+      );
+    });
+
     it("refuses an unknown kind in any part", () => {
       const error = new TypeError('There is no kind of element "lli"');
       expect(() => page.getElements("ul lli.x" as "li")).toThrow(error);

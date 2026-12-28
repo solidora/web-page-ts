@@ -187,13 +187,14 @@ createWebPageProvider()
 
 An element is found by its kind, which gives its type, and by a CSS selector for more. Kinds are the HTML tag names, but for `"checkbox"` and `"radio"`, which are inputs in HTML.
 
-| Method                     | Gives                                                            |
-| -------------------------- | ---------------------------------------------------------------- |
-| `getElement("kind#id")`    | The element. Throws when it is missing                           |
-| `getElement(kind, { id })` | The same, for any id                                             |
-| `getElements(kind)`        | Every element of this kind, in page order: elements also have it |
-| `getElements(selector)`    | Every element that a selector finds, e.g. `"ul#tasks > li.done"` |
-| `createElement(kind)`      | A new element, which is not on the page until you `append` it    |
+| Method                      | Gives                                                            |
+| --------------------------- | ---------------------------------------------------------------- |
+| `getElement("kind#id")`     | The element. Throws when it is missing                           |
+| `getElement(kind, { id })`  | The same, for any id                                             |
+| `getElements(kind)`         | Every element of this kind, in page order: elements also have it |
+| `getElements(kind, filter)` | Those that have some classes and attributes                      |
+| `getElements(selector)`     | Every element that a selector finds, e.g. `"ul#tasks > li.done"` |
+| `createElement(kind)`       | A new element, which is not on the page until you `append` it    |
 
 `getElement` also throws when the element is of another kind. For an element that may be missing, use the list, which is then empty:
 
@@ -228,7 +229,19 @@ page.getElements("input, textarea").map(({ value }) => value);
 
 The rest of CSS is not there: no `*`, no `+` or `~`, no other test of an attribute such as `^=`, no `:first-child`. An attribute is not what the user typed or checked since: for that, filter the list, as above.
 
-For an id that CSS can't have as is, such as `"a.b"` or `"1"`, use `{ id: "a.b" }`. As in the DOM, `element.getElements("ul li")` gives what is inside of the element, but its `ul` can be a parent of it.
+As in the DOM, `element.getElements("ul li")` gives what is inside of the element, but its `ul` can be a parent of it.
+
+#### What a selector can't say
+
+Ids, classes and values with characters that CSS uses go outside of the selector:
+
+```typescript
+page.getElement("li", { id: "1.2" });
+page.getElements("li", { classNames: ["done", "md:flex"] });
+page.getElements("a", { attributes: { title: 'Say "hi"', target: true } });
+```
+
+Elements must have all of it. `true` is for an attribute that is there, whatever its value: `{ "aria-hidden": true }` also finds `aria-hidden="false"`, and `{ "aria-hidden": "true" }` doesn't.
 
 #### Using an element
 

@@ -2,8 +2,8 @@ import { ancestryOf } from "./ancestry.ts";
 import { readClasses } from "./class-list.ts";
 import type { IDomElement } from "./dom.ts";
 import { isKind, kindOf } from "./kinds.ts";
-import type { ElementKind } from "./types.ts";
-import { describe } from "./validation.ts";
+import type { ElementKind, IElementFilter } from "./types.ts";
+import { assertClassName, assertName, assertObject, assertString, describe } from "./validation.ts";
 
 /** An attribute that an element must have, with this value unless it is `undefined`. */
 interface IAttributeTest {
@@ -81,6 +81,33 @@ export function readIdSelector(selector: unknown): readonly [kind: ElementKind, 
     );
   }
   return [kind, id];
+}
+
+function readAttributeFilter([name, value]: [string, string | true]): IAttributeTest {
+  assertName("The name of an attribute", name);
+  if (value === true) return { name, value: undefined };
+  assertString(`The attribute ${name}`, value);
+  return { name, value };
+}
+
+/**
+ * Reads a kind and what its elements must have, as a selector with one part.
+ * @throws {TypeError} If the kind is unknown, or a class or an attribute is wrong.
+ */
+export function readFilter(kind: unknown, filter: IElementFilter): SelectorParts {
+  assertKind(kind);
+  assertObject("The filter", filter);
+  const { classNames = [], attributes = {} } = filter;
+  classNames.forEach(assertClassName);
+  return [
+    {
+      kind,
+      id: undefined,
+      classes: classNames,
+      attributes: Object.entries(attributes).map(readAttributeFilter),
+      isChild: false,
+    },
+  ];
 }
 
 function hasClasses(dom: IDomElement, classes: readonly string[]): boolean {

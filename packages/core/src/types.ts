@@ -122,14 +122,27 @@ export interface IClassList {
   readonly contains: (name: string) => boolean;
 }
 
+/** What elements must have, all of it. */
+export interface IElementFilter {
+  /** Any class, even one that a selector can't have, e.g. `["done", "md:flex"]`. */
+  readonly classNames?: readonly string[];
+  /**
+   * The value of each attribute, or `true` for any value, e.g. `{ title: "Help", required: true }`.
+   */
+  readonly attributes?: Readonly<Record<string, string | true>>;
+}
+
 /** Finds every element that is the same in some way. */
 export interface IElementsGetter {
   /**
    * Every element of this kind inside, in page order, or an empty list. The list doesn't change
-   * afterwards.
-   * @throws {TypeError} If `kind` is unknown.
+   * afterwards. `filter` keeps only those that have some classes and attributes.
+   * @throws {TypeError} If `kind` is unknown, or `filter` has a wrong class or attribute.
    */
-  getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][];
+  getElements<K extends ElementKind>(
+    kind: K,
+    filter?: IElementFilter,
+  ): readonly WebPageElements[K][];
   /**
    * Every element inside that a CSS selector finds, in page order, or an empty list, e.g.
    * `getElements("ul#tasks > li.done")` or `getElements("input[required], textarea")`. As in the

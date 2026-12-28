@@ -3,14 +3,15 @@ import type { IDomDocument, IDomElement, IDomEvent } from "./dom.ts";
 import { createElement, type IElementContext } from "./element.ts";
 import { EventReceiver } from "./event-receiver.ts";
 import { kindOf, tagNameOf } from "./kinds.ts";
-import { assertKind, isSelected, readIdSelector, readSelectors } from "./selector.ts";
-import type { ElementSelector, SelectedKind } from "./selector-types.ts";
+import { assertKind, isSelected, readFilter, readIdSelector, readSelectors } from "./selector.ts";
 import type {
   AnyElement,
   CreatableElementKind,
   ElementKind,
   IElement,
+  IElementFilter,
   IElementGetter,
+  IElementsGetter,
   IWebPageProvider,
   WebPageElements,
 } from "./types.ts";
@@ -93,8 +94,10 @@ class Elements implements IElementContext {
   readonly elementsIn = (
     root: Pick<IDomElement, "getElementsByTagName">,
     selector: string,
+    filter: IElementFilter | undefined,
   ): readonly AnyElement[] => {
-    const selectors = readSelectors(selector);
+    const selectors =
+      filter === undefined ? readSelectors(selector) : [readFilter(selector, filter)];
     const [name, ...others] = new Set(
       selectors.map((parts) => tagNameOf(parts[parts.length - 1].kind)),
     );
@@ -171,13 +174,8 @@ export class WebPage extends EventReceiver implements IWebPageProvider {
     return this.#elements.of(kind, dom);
   }) as IElementGetter["getElement"];
 
-  getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][];
-  getElements<S extends string>(
-    selector: ElementSelector<S>,
-  ): readonly WebPageElements[SelectedKind<S>][];
-  getElements(selector: string): readonly AnyElement[] {
-    return this.#elements.elementsIn(this.#document, selector);
-  }
+  readonly getElements = ((selector: string, filter?: IElementFilter): readonly AnyElement[] =>
+    this.#elements.elementsIn(this.#document, selector, filter)) as IElementsGetter["getElements"];
 
   readonly createElement = <K extends CreatableElementKind>(kind: K): WebPageElements[K] => {
     assertKind(kind);

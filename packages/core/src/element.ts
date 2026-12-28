@@ -3,13 +3,23 @@ import type { IDomCheckableElement, IDomElement, IDomValueElement } from "./dom.
 import { ElementEventReceiver, type IEventContext } from "./event-receiver.ts";
 import { inputKindOf } from "./kinds.ts";
 import type { ElementSelector, SelectedKind } from "./selector-types.ts";
-import type { AnyElement, ElementKind, IClassList, WebPageElements } from "./types.ts";
+import type {
+  AnyElement,
+  ElementKind,
+  IClassList,
+  IElementFilter,
+  WebPageElements,
+} from "./types.ts";
 import { assertName, assertString } from "./validation.ts";
 
 /** What an element needs from its page. */
 export interface IElementContext extends IEventContext {
-  /** Every element that `selector` finds in `root`. */
-  readonly elementsIn: (root: IDomElement, selector: string) => readonly AnyElement[];
+  /** Every element that `selector` finds in `root`. With a `filter`, it is a kind. */
+  readonly elementsIn: (
+    root: IDomElement,
+    selector: string,
+    filter: IElementFilter | undefined,
+  ) => readonly AnyElement[];
   /** `from` or its nearest parent of this kind. */
   readonly closestTo: <K extends ElementKind>(
     from: IDomElement,
@@ -107,12 +117,15 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
     return this.#context.closestTo(this.dom, kind);
   }
 
-  getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][];
+  getElements<K extends ElementKind>(
+    kind: K,
+    filter?: IElementFilter,
+  ): readonly WebPageElements[K][];
   getElements<S extends string>(
     selector: ElementSelector<S>,
   ): readonly WebPageElements[SelectedKind<S>][];
-  getElements(selector: string): readonly AnyElement[] {
-    return this.#context.elementsIn(this.dom, selector);
+  getElements(selector: string, filter?: IElementFilter): readonly AnyElement[] {
+    return this.#context.elementsIn(this.dom, selector, filter);
   }
 }
 

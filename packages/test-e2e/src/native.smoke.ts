@@ -30,6 +30,8 @@ function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): 
     box.setAttribute("title", "a, b");
     const both = form.getElements('checkbox[title="a, b"], input');
     check(both.length === 2 && both[0] === name && both[1] === box, "elements of two selectors");
+    const filter = { classNames: ["smoke"], attributes: { title: "a, b", id: true } } as const;
+    check(form.getElements("checkbox", filter)[0] === box, "elements of a filter");
     checkThrows(() => page.getElements("form + li" as "li"), TypeError, "wrong selector");
     checkThrows(() => page.getElement("li", { id: "smoke-none" }), Error, "missing element");
     checkThrows(() => page.getElement("li", { id: "smoke-name" }), Error, "wrong kind");

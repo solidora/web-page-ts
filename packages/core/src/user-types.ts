@@ -1,6 +1,7 @@
 import type {
   CreatableElementKind,
   ElementKind,
+  IElementFilter,
   IElementId,
   IModifierKeys,
   IPointerPosition,
@@ -96,10 +97,10 @@ export type ElementUser<K extends ElementKind = ElementKind> = K extends "input"
 export interface IManualElementsGetter {
   /**
    * Every element of this kind inside, in page order, or an empty list. The list doesn't change
-   * afterwards.
-   * @throws {TypeError} If `kind` is unknown.
+   * afterwards. `filter` keeps only those that have some classes and attributes.
+   * @throws {TypeError} If `kind` is unknown, or `filter` has a wrong class or attribute.
    */
-  getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
+  getElements<K extends ElementKind>(kind: K, filter?: IElementFilter): readonly ManualElement<K>[];
   /**
    * Every element inside that a CSS selector finds, in page order, or an empty list, e.g.
    * `getElements("ul#tasks > li.done")` or `getElements("input[required], textarea")`. As in the
@@ -128,7 +129,7 @@ export interface IManualWebPageProvider extends IWebPageProvider {
     <K extends ElementKind>(kind: K, by: IElementId): ManualElement<K>;
     <S extends string>(selector: ElementIdSelector<S>): ManualElement<SelectedKind<S>>;
   };
-  getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
+  getElements<K extends ElementKind>(kind: K, filter?: IElementFilter): readonly ManualElement<K>[];
   getElements<S extends string>(
     selector: ElementSelector<S>,
   ): readonly ManualElements[SelectedKind<S>][];

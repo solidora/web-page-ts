@@ -75,6 +75,12 @@ test("the last part of a selector gives the type of an element", () => {
     expectTypeOf(page.getElements("form > input, ul checkbox.a")).toEqualTypeOf<
       readonly (IInputElement | ICheckboxElement)[]
     >();
+    expectTypeOf(
+      page.getElements("checkbox", { classNames: ["md:flex"], attributes: { a: true, b: id } }),
+    ).toEqualTypeOf<readonly ICheckboxElement[]>();
+    expectTypeOf(
+      manual.body.getElements("select", { classNames: ["a"] })[0].user,
+    ).toEqualTypeOf<ISelectUser>();
     for (const field of manual.getElements("input, select")) {
       if (field.kind === "select") field.user.selectOption("a");
       else field.user.type("a");
@@ -141,6 +147,12 @@ test("a selector with a mistake doesn't compile", () => {
     page.getElements('li[title="\\a"]');
     // @ts-expect-error: more than an id
     page.getElement("li#a[title]");
+    // @ts-expect-error: a filter comes after a kind only
+    page.getElements("li.a", { classNames: ["b"] });
+    // @ts-expect-error: only true, or a text
+    page.getElements("li", { attributes: { title: false } });
+    // @ts-expect-error: one element has no filter
+    page.getElement("li", { classNames: ["a"] });
     // @ts-expect-error: any string
     page.getElements(String(Math.random()));
     // @ts-expect-error: closest() takes a kind
