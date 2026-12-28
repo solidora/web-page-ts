@@ -1,0 +1,31 @@
+name: Push
+
+# Runs once per pushed commit: GitHub shows these checks on the commit's pull request too, so a
+# PR does not run them a second time. What only a pull request can check lives in
+# pull-request.yml, which also calls this workflow for the PRs whose branch never runs it on push
+# (forks, and release-please's branch, pushed with GITHUB_TOKEN).
+#
+# The shared workflow also decides which runs a newer push cancels. A release waits for this
+# workflow to pass, and finds it by its file name: keep it.
+on:
+  push:
+    branches: "**"
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  push:
+    name: "[shared] Run the checks"
+    permissions:
+      contents: read
+      # Codecov authenticates the upload through GitHub OIDC.
+      id-token: write
+    uses: solidora/_workflows/.github/workflows/ts-push.yml@main
+    with:
+      badge-prefix: web-page-ts
+      playground: false
+      gist-id: ${{ vars.SOLIDORA_SHARED_GIST_ID }}
+    secrets:
+      gist-token: ${{ secrets.SOLIDORA_SHARED_GIST_TOKEN }}
