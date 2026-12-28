@@ -27,7 +27,7 @@ const check = (
 test("the kind gives the type of an element", () => {
   check((page) => {
     expectTypeOf(page.getElement("button", { id: "a" })).toEqualTypeOf<IButtonElement>();
-    expectTypeOf(page.findElement("input", { id: "a" })).toEqualTypeOf<IInputElement | undefined>();
+    expectTypeOf(page.getElement("input", { id: "a" })).toEqualTypeOf<IInputElement>();
     expectTypeOf(page.getElements("checkbox")).toEqualTypeOf<readonly ICheckboxElement[]>();
     expectTypeOf(page.createElement("li")).toEqualTypeOf<IElement<"li">>();
     expectTypeOf(page.body.closest("body")).toEqualTypeOf<IElement<"body"> | undefined>();
@@ -44,7 +44,10 @@ test("the kind gives the type of an element", () => {
     // @ts-expect-error: a checkbox has no text value
     expectTypeOf(page.createElement("checkbox").value);
     // @ts-expect-error: it may be missing
-    page.findElement("ul", { id: "a" }).remove();
+    page
+      .getElements("ul")
+      .find(({ id }) => id === "a")
+      .remove();
   });
 });
 

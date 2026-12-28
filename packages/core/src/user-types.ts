@@ -112,10 +112,6 @@ export type ManualElement<K extends ElementKind = ElementKind> = {
 /** A page in memory, whose user is the test. */
 export interface IManualWebPageProvider extends IWebPageProvider {
   readonly getElement: <K extends ElementKind>(kind: K, by: IElementId) => ManualElement<K>;
-  readonly findElement: <K extends ElementKind>(
-    kind: K,
-    by: IElementId,
-  ) => ManualElement<K> | undefined;
   getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
   readonly createElement: <K extends CreatableElementKind>(kind: K) => ManualElement<K>;
   readonly body: ManualElement<"body">;

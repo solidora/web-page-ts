@@ -82,19 +82,18 @@ describe.each(modes)("%s page", (_, create) => {
       const save = page.getElement("button", { id: "save" });
       expect(save.kind).toBe("button");
       expect(save.id).toBe("save");
-      expect(page.findElement("button", { id: "save" })).toBe(save);
+      expect(page.getElement("button", { id: "save" })).toBe(save);
       expect(page.getElements("button")).toEqual([save]);
     });
 
     it("says that an element is missing", () => {
-      expect(page.findElement("button", { id: "nope" })).toBeUndefined();
       expect(() => page.getElement("button", { id: "nope" })).toThrow(
         'The page has no button with the id "nope"',
       );
     });
 
-    it.each(["getElement", "findElement"] as const)("%s refuses another kind", (method) => {
-      expect(() => page[method]("input", { id: "done" })).toThrow(
+    it("refuses another kind", () => {
+      expect(() => page.getElement("input", { id: "done" })).toThrow(
         'The element "done" is of the kind "checkbox", not "input"',
       );
     });
@@ -158,7 +157,7 @@ describe.each(modes)("%s page", (_, create) => {
       const save = page.getElement("button", { id: "save" });
       save.id = "send";
       expect(page.getElement("button", { id: "send" })).toBe(save);
-      expect(page.findElement("button", { id: "save" })).toBeUndefined();
+      expect(() => page.getElement("button", { id: "save" })).toThrow(/^The page has no button/);
       expect(page.getElements("b")[0].id).toBe("");
     });
 

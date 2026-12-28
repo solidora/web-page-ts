@@ -253,15 +253,6 @@ export interface IElementGetter {
    * @throws {TypeError} If `kind` is unknown, or the id is not a string or is empty.
    */
   readonly getElement: <K extends ElementKind>(kind: K, by: IElementId) => WebPageElements[K];
-  /**
-   * The element with this id, or `undefined` when it is missing.
-   * @throws {Error} If it is of another kind.
-   * @throws {TypeError} If `kind` is unknown, or the id is not a string or is empty.
-   */
-  readonly findElement: <K extends ElementKind>(
-    kind: K,
-    by: IElementId,
-  ) => WebPageElements[K] | undefined;
 }
 
 /** Creates elements. */

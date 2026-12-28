@@ -157,14 +157,11 @@ export class WebPage extends EventReceiver implements IWebPageProvider {
     return this.#elements.body();
   }
 
-  readonly findElement = <K extends ElementKind>(
-    kind: K,
-    by: IElementId,
-  ): WebPageElements[K] | undefined => {
+  readonly getElement = <K extends ElementKind>(kind: K, by: IElementId): WebPageElements[K] => {
     assertKind(kind);
     const id = readId(by);
     const dom = this.#document.getElementById(id);
-    if (dom === null) return undefined;
+    if (dom === null) throw new Error(`The page has no ${kind} with the id ${describe(id)}`);
     const found = kindOf(dom);
     if (found !== kind) {
       const actual =
@@ -174,14 +171,6 @@ export class WebPage extends EventReceiver implements IWebPageProvider {
       throw new Error(`The element ${describe(id)} ${actual}`);
     }
     return this.#elements.of(kind, dom);
-  };
-
-  readonly getElement = <K extends ElementKind>(kind: K, by: IElementId): WebPageElements[K] => {
-    const element = this.findElement(kind, by);
-    if (element === undefined) {
-      throw new Error(`The page has no ${kind} with the id ${describe(by.id)}`);
-    }
-    return element;
   };
 
   getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][] {

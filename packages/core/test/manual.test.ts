@@ -597,7 +597,7 @@ describe("the manual builder", () => {
       one.user,
       one.closest("ul")?.user,
       page.getElement("ul", { id: "list" }).getElements("li")[1].user,
-      page.findElement("li", { id: "two" })?.user,
+      page.getElement("li", { id: "two" }).user,
       added.user,
     ];
     for (const user of users) expect(user?.click()).toEqual({ defaultPrevented: false });

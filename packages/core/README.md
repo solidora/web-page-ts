@@ -186,14 +186,20 @@ createWebPageProvider()
 
 An element is found by its kind, which gives its type. Kinds are the HTML tag names, but for `"checkbox"` and `"radio"`, which are inputs in HTML.
 
-| Method                      | Gives                                                            |
-| --------------------------- | ---------------------------------------------------------------- |
-| `getElement(kind, { id })`  | The element. Throws when it is missing                           |
-| `findElement(kind, { id })` | The element, or `undefined` when it is missing                   |
-| `getElements(kind)`         | Every element of this kind, in page order: elements also have it |
-| `createElement(kind)`       | A new element, which is not on the page until you `append` it    |
+| Method                     | Gives                                                            |
+| -------------------------- | ---------------------------------------------------------------- |
+| `getElement(kind, { id })` | The element. Throws when it is missing                           |
+| `getElements(kind)`        | Every element of this kind, in page order: elements also have it |
+| `createElement(kind)`      | A new element, which is not on the page until you `append` it    |
 
-`getElement` and `findElement` throw when the element is of another kind.
+`getElement` also throws when the element is of another kind. For an element that may be missing, search the list:
+
+```typescript
+const banner = page.getElements("div").find(({ id }) => id === "banner");
+banner?.remove();
+```
+
+An element has the DOM's own names:
 
 ```typescript
 const country = page.getElement("select", { id: "country" });
