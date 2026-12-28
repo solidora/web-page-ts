@@ -10,6 +10,7 @@ export function record(log: string[], receiver: IPageEventReceiver): void {
   };
   const state = (target: AnyElement): string => {
     if (target.kind === "checkbox" || target.kind === "radio") return `=${target.checked}`;
+    if (target.kind === "button") return "";
     return "value" in target ? `=${target.value}` : "";
   };
   receiver.onPointerDown(({ target }) => write("pointerdown", target));

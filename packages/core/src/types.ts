@@ -168,6 +168,12 @@ export interface IElement<TKind extends ElementKind = ElementKind>
   title: string;
   /** Whether it has the "hidden" attribute. Styles can hide it too, which this doesn't say. */
   hidden: boolean;
+  /** Whether the user can't use it, nor anything inside. */
+  inert: boolean;
+  /** The language of its text, e.g. `"fr"`. Empty when the element has none of its own. */
+  lang: string;
+  /** The key that goes to it, with others that depend on the browser. */
+  accessKey: string;
   /** `undefined` when the element doesn't have it. */
   getAttribute(name: string): string | undefined;
   /** @throws {TypeError} If this would change the kind, e.g. the "type" of a checkbox. */
@@ -205,6 +211,12 @@ export interface ILinkElement extends IElement<"a"> {
   rel: string;
   /** The name of the file that it saves. */
   download: string;
+  /** The language of the other page, e.g. `"fr"`. */
+  hreflang: string;
+  /** What the other page is made of, e.g. `"application/pdf"`. */
+  type: string;
+  /** The addresses to tell when the user follows it, with a space between them. */
+  ping: string;
 }
 
 /** An image. Each property is empty when the image doesn't have it. */
@@ -213,12 +225,74 @@ export interface IImageElement extends IElement<"img"> {
   src: string;
   /** The text to use instead of the image. */
   alt: string;
+  /** Other sizes of the image, e.g. `"/logo.png 1x, /logo-big.png 2x"`. */
+  srcset: string;
+  /** How wide it is on the page, to choose one of `srcset`. */
+  sizes: string;
+  /** The "map" with its links, e.g. `"#places"`. */
+  useMap: string;
+  /** Whether its link says where the user clicked. */
+  isMap: boolean;
 }
 
 /** The label of a field. */
 export interface ILabelElement extends IElement<"label"> {
   /** The id of its field, or an empty string: the field can be inside of the label instead. */
   htmlFor: string;
+}
+
+/** A form. Each text is empty when the form doesn't have it. */
+export interface IFormElement extends IElement<"form"> {
+  name: string;
+  /** Where it goes, as it is written: the DOM gives the whole address instead. */
+  action: string;
+  /** Where the answer opens, e.g. `"_blank"`. */
+  target: string;
+  rel: string;
+  /** Whether the browser doesn't check the fields first. */
+  noValidate: boolean;
+}
+
+/** A group of fields. */
+export interface IFieldsetElement extends IElement<"fieldset"> {
+  name: string;
+  /** Whether all the fields inside are disabled, but for those in its "legend". */
+  disabled: boolean;
+}
+
+/** What opens and closes. */
+export interface IOpenableElement<
+  TKind extends "details" | "dialog" = "details" | "dialog",
+> extends IElement<TKind> {
+  open: boolean;
+}
+
+/** A sound or a video. */
+export interface IMediaElement<
+  TKind extends "audio" | "video" = "audio" | "video",
+> extends IElement<TKind> {
+  /** As it is written: the DOM gives the whole address instead. */
+  src: string;
+  /** Whether the browser shows its buttons. */
+  controls: boolean;
+  autoplay: boolean;
+  /** Whether it starts again at its end. */
+  loop: boolean;
+}
+
+/** A video. */
+export interface IVideoElement extends IMediaElement<"video"> {
+  /** The image to show first, as it is written. */
+  poster: string;
+}
+
+/** Another page inside of this one. */
+export interface IFrameElement extends IElement<"iframe"> {
+  /** As it is written: the DOM gives the whole address instead. */
+  src: string;
+  name: string;
+  /** What the other page may use, e.g. `"fullscreen"`. */
+  allow: string;
 }
 
 /** What every field of a form has. */
@@ -235,31 +309,61 @@ export interface ITextFieldProperties extends IFieldProperties {
   value: string;
   /** The text to show while the field is empty, or an empty string. */
   placeholder: string;
+  /** What the browser can fill it with, e.g. `"email"`, as it is written. */
+  autocomplete: string;
   /** Whether the user can't change the value. */
   readOnly: boolean;
 }
 
 /** A button. */
 export interface IButtonElement extends IElement<"button"> {
+  name: string;
+  /** What the form gets when this button sends it. */
+  value: string;
   disabled: boolean;
 }
 
 /** A field with a text value: any HTML input but a checkbox or a radio button. */
-export interface IInputElement extends IElement<"input">, ITextFieldProperties {}
+export interface IInputElement extends IElement<"input">, ITextFieldProperties {
+  /** The files that it takes, e.g. `"image/*"`. */
+  accept: string;
+  /** The regular expression that the whole value must match. */
+  pattern: string;
+  /** A text, as it can be a date too, e.g. `"2030-01-31"`. */
+  min: string;
+  max: string;
+  step: string;
+  /** Whether it takes several files, or several e-mail addresses. */
+  multiple: boolean;
+}
 
 /** A field with several lines. */
 export interface ITextareaElement extends IElement<"textarea">, ITextFieldProperties {}
 
 /** A list to choose from. */
 export interface ISelectElement extends IElement<"select">, IFieldProperties {
-  /** The value of the chosen option, or an empty string. */
+  /** The value of the chosen option, or an empty string. With `multiple`, of the first one. */
   value: string;
+  /** What the browser can fill it with, e.g. `"country"`, as it is written. */
+  autocomplete: string;
+  /** Whether several options can be chosen. */
+  multiple: boolean;
 }
 
 /** One choice of a "select". */
 export interface IOptionElement extends IElement<"option"> {
   /** Its text, when it has no value of its own. */
   value: string;
+  /** What the list shows: its text, when it has no label of its own. */
+  label: string;
+  disabled: boolean;
+}
+
+/** A group of options. */
+export interface IOptgroupElement extends IElement<"optgroup"> {
+  /** What the list shows above the group. */
+  label: string;
+  /** Whether all its options are disabled. */
   disabled: boolean;
 }
 
@@ -283,15 +387,23 @@ type PlainElements = { readonly [K in PlainElementKind]: IElement<K> };
  */
 export interface WebPageElements extends PlainElements {
   readonly a: ILinkElement;
+  readonly audio: IMediaElement<"audio">;
   readonly button: IButtonElement;
   readonly checkbox: ICheckboxElement;
+  readonly details: IOpenableElement<"details">;
+  readonly dialog: IOpenableElement<"dialog">;
+  readonly fieldset: IFieldsetElement;
+  readonly form: IFormElement;
+  readonly iframe: IFrameElement;
   readonly img: IImageElement;
   readonly input: IInputElement;
   readonly label: ILabelElement;
+  readonly optgroup: IOptgroupElement;
   readonly option: IOptionElement;
   readonly radio: IRadioElement;
   readonly select: ISelectElement;
   readonly textarea: ITextareaElement;
+  readonly video: IVideoElement;
 }
 
 /** Each kind of element. */

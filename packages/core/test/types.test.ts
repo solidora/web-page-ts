@@ -37,8 +37,8 @@ test("the kind gives the type of an element", () => {
     page.getElements("buton");
     // @ts-expect-error: a page has only one body
     page.createElement("body");
-    // @ts-expect-error: a button has no value
-    expectTypeOf(page.getElement("button", { id: "a" }).value);
+    // @ts-expect-error: a button isn't checked
+    expectTypeOf(page.getElement("button", { id: "a" }).checked);
     // @ts-expect-error: a text field isn't checked
     expectTypeOf(page.getElement("input", { id: "a" }).checked);
     // @ts-expect-error: a checkbox has no text value
@@ -204,6 +204,15 @@ test("the kind gives the properties of an element", () => {
     expectTypeOf(page.getElements("input, select")[0].required).toEqualTypeOf<boolean>();
     expectTypeOf(page.body.title).toEqualTypeOf<string>();
     expectTypeOf(manual.getElement("a#b").rel).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("input#a").min).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("form#a").noValidate).toEqualTypeOf<boolean>();
+    expectTypeOf(page.getElements("details, dialog")[0].open).toEqualTypeOf<boolean>();
+    expectTypeOf(page.getElements("audio, video")[0].loop).toEqualTypeOf<boolean>();
+    expectTypeOf(page.createElement("video").poster).toEqualTypeOf<string>();
+    // @ts-expect-error: a sound has no image
+    page.createElement("audio").poster = "/a.png";
+    // @ts-expect-error: a checkbox has no pattern
+    page.getElement("checkbox#a").pattern = "a";
     // @ts-expect-error: a typo
     link.rell = "noopener";
     // @ts-expect-error: a list item has no address

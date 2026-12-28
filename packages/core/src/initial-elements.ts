@@ -52,9 +52,19 @@ interface IInitialElement {
 }
 
 const OWN_KEYS: Readonly<Record<OwnKey, ReadonlySet<ElementKind>>> = {
-  value: new Set(["input", "option", "radio", "select", "textarea"]),
+  value: new Set(["button", "input", "option", "radio", "select", "textarea"]),
   checked: new Set(["checkbox", "radio"]),
-  disabled: new Set(["button", "checkbox", "input", "option", "radio", "select", "textarea"]),
+  disabled: new Set([
+    "button",
+    "checkbox",
+    "fieldset",
+    "input",
+    "optgroup",
+    "option",
+    "radio",
+    "select",
+    "textarea",
+  ]),
 };
 
 /** Attributes that have an option of their own, or none as the kind says it. */

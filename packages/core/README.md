@@ -33,7 +33,7 @@ Pages are scoped per call site and never leak into unrelated code, making tests 
 
 - **Several modes**: native and manual (your test is the user) - same API for production and tests.
 - **Compile-time CSS selectors**: `getElements("ul#tasks > li.done")` gives list items, and a mistake in the selector doesn't compile.
-- **Exact types**: `getElement("input#name")` has a `value`, `getElement("button#save")` has none.
+- **Exact types**: `getElement("input#name")` has a `placeholder`, `getElement("button#save")` has none.
 - **Typed attributes**: `link.rel = "noopener"` and `input.required = true`, and a typo doesn't compile.
 - **Typed shortcuts**: `"ControlOrMeta+S"` is completed by your editor, and a typo doesn't compile.
 - **A user for your tests**: clicks, typing, shortcuts, drags and choices send the same events as a browser, in the same order.
@@ -261,17 +261,25 @@ A method that finds nothing gives `undefined`, never `null`.
 
 The usual attributes are properties, typed by the kind. One that is missing is an empty text, or `false`:
 
-| Kind                          | Properties                                                |
-| ----------------------------- | --------------------------------------------------------- |
-| Every element                 | `id`, `title`, `hidden`                                   |
-| `a`                           | `href`, `target`, `rel`, `download`                       |
-| `img`                         | `src`, `alt`                                              |
-| `label`                       | `htmlFor`                                                 |
-| `input`, `textarea`           | `name`, `placeholder`, `required`, `readOnly`, `disabled` |
-| `checkbox`, `radio`, `select` | `name`, `required`, `disabled`                            |
-| `button`, `option`            | `disabled`                                                |
+| Kind                 | Properties                                                                |
+| -------------------- | ------------------------------------------------------------------------- |
+| Every element        | `id`, `title`, `lang`, `accessKey`, `hidden`, `inert`                     |
+| `a`                  | `href`, `target`, `rel`, `download`, `hreflang`, `type`, `ping`           |
+| `img`                | `src`, `alt`, `srcset`, `sizes`, `useMap`, `isMap`                        |
+| `audio`, `video`     | `src`, `controls`, `autoplay`, `loop`, and `poster` on `video`            |
+| `iframe`             | `src`, `name`, `allow`                                                    |
+| `form`               | `name`, `action`, `target`, `rel`, `noValidate`                           |
+| `fieldset`           | `name`, `disabled`                                                        |
+| `label`              | `htmlFor`                                                                 |
+| `input`, `textarea`  | `name`, `placeholder`, `autocomplete`, `required`, `readOnly`, `disabled` |
+| `input`              | also `accept`, `pattern`, `min`, `max`, `step`, `multiple`                |
+| `select`             | `name`, `autocomplete`, `required`, `multiple`, `disabled`                |
+| `checkbox`, `radio`  | `name`, `required`, `disabled`                                            |
+| `button`             | `name`, `value`, `disabled`                                               |
+| `option`, `optgroup` | `label`, `disabled`                                                       |
+| `details`, `dialog`  | `open`                                                                    |
 
-`href` and `src` are what is written, such as `"/help"`: the DOM gives the whole address instead.
+Addresses, such as `href`, `src` or `action`, are what is written, e.g. `"/help"`: the DOM gives the whole address instead. `autocomplete` is also what is written, where the DOM ignores a value that it doesn't know.
 
 For any other attribute, yours included, use `getAttribute`, `setAttribute` and `removeAttribute`. They accept any name, so a typo compiles:
 
@@ -312,9 +320,9 @@ On the page, they act where the focus or the pointer is. Those that send one eve
 expect(page.user.press("Control+S").defaultPrevented).toBe(true);
 ```
 
-The user does what a browser would let them do: a click gives the focus, checks a checkbox and goes from a label to its field, and a disabled button has no click. An error thrown by one of your listeners goes up to the test.
+The user does what a browser would let them do: a click gives the focus, checks a checkbox and goes from a label to its field, and a disabled button, or one in a disabled `fieldset`, has no click. An error thrown by one of your listeners goes up to the test.
 
-Some effects are not simulated: `press` only sends the events of the keys, and never writes, moves the focus or clicks. Submitting a form, scrolling, the clipboard and dropping files don't exist either. A `hidden` element still reacts to your test, though a real user couldn't reach it.
+Some effects are not simulated: `press` only sends the events of the keys, and never writes, moves the focus or clicks. Submitting a form, scrolling, the clipboard and dropping files don't exist either. A click doesn't open a `details`. A `hidden` or `inert` element still reacts to your test, though a real user couldn't use it.
 
 ## Errors
 

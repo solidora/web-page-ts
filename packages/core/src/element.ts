@@ -1,3 +1,4 @@
+import { defineAttributes } from "./attributes.ts";
 import { createClassList } from "./class-list.ts";
 import type { IDomCheckableElement, IDomElement, IDomValueElement } from "./dom.ts";
 import { ElementEventReceiver, type IEventContext } from "./event-receiver.ts";
@@ -44,22 +45,6 @@ function assertKeepsKind(
   }
 }
 
-// An attribute as a property: an empty text, or `false`, when the element doesn't have it.
-
-const readText = (dom: IDomElement, name: string): string => dom.getAttribute(name) ?? "";
-
-function writeText(dom: IDomElement, name: string, text: string): void {
-  assertString(`The ${name}`, text);
-  dom.setAttribute(name, text);
-}
-
-const readFlag = (dom: IDomElement, name: string): boolean => dom.getAttribute(name) !== null;
-
-function writeFlag(dom: IDomElement, name: string, isSet: boolean): void {
-  if (isSet) dom.setAttribute(name, "");
-  else dom.removeAttribute(name);
-}
-
 const readValue = (dom: IDomValueElement): string => dom.value;
 
 function writeValue(dom: IDomValueElement, value: string): void {
@@ -71,7 +56,7 @@ function writeValue(dom: IDomValueElement, value: string): void {
 class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEventReceiver {
   readonly kind: ElementKind;
   readonly classList: IClassList;
-  protected readonly dom: TDom;
+  readonly dom: TDom;
   readonly #context: IElementContext;
 
   constructor(kind: ElementKind, dom: TDom, context: IElementContext) {
@@ -82,30 +67,6 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
     this.#context = context;
     // Test runners print elements: these two would show the whole page.
     Object.defineProperty(this, "dom", { enumerable: false });
-  }
-
-  get id(): string {
-    return readText(this.dom, "id");
-  }
-
-  set id(id: string) {
-    writeText(this.dom, "id", id);
-  }
-
-  get title(): string {
-    return readText(this.dom, "title");
-  }
-
-  set title(title: string) {
-    writeText(this.dom, "title", title);
-  }
-
-  get hidden(): boolean {
-    return readFlag(this.dom, "hidden");
-  }
-
-  set hidden(hidden: boolean) {
-    writeFlag(this.dom, "hidden", hidden);
   }
 
   get textContent(): string {
@@ -167,79 +128,7 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
   }
 }
 
-class LinkElement extends WebPageElement {
-  get href(): string {
-    return readText(this.dom, "href");
-  }
-
-  set href(href: string) {
-    writeText(this.dom, "href", href);
-  }
-
-  get target(): string {
-    return readText(this.dom, "target");
-  }
-
-  set target(target: string) {
-    writeText(this.dom, "target", target);
-  }
-
-  get rel(): string {
-    return readText(this.dom, "rel");
-  }
-
-  set rel(rel: string) {
-    writeText(this.dom, "rel", rel);
-  }
-
-  get download(): string {
-    return readText(this.dom, "download");
-  }
-
-  set download(download: string) {
-    writeText(this.dom, "download", download);
-  }
-}
-
-class ImageElement extends WebPageElement {
-  get src(): string {
-    return readText(this.dom, "src");
-  }
-
-  set src(src: string) {
-    writeText(this.dom, "src", src);
-  }
-
-  get alt(): string {
-    return readText(this.dom, "alt");
-  }
-
-  set alt(alt: string) {
-    writeText(this.dom, "alt", alt);
-  }
-}
-
-class LabelElement extends WebPageElement {
-  get htmlFor(): string {
-    return readText(this.dom, "for");
-  }
-
-  set htmlFor(htmlFor: string) {
-    writeText(this.dom, "for", htmlFor);
-  }
-}
-
-class ButtonElement<TDom extends IDomElement = IDomElement> extends WebPageElement<TDom> {
-  get disabled(): boolean {
-    return readFlag(this.dom, "disabled");
-  }
-
-  set disabled(disabled: boolean) {
-    writeFlag(this.dom, "disabled", disabled);
-  }
-}
-
-class OptionElement extends ButtonElement<IDomValueElement> {
+class ValueElement extends WebPageElement<IDomValueElement> {
   get value(): string {
     return readValue(this.dom);
   }
@@ -249,55 +138,18 @@ class OptionElement extends ButtonElement<IDomValueElement> {
   }
 }
 
-/** What every field of a form has. */
-class FieldElement<TDom extends IDomElement> extends ButtonElement<TDom> {
-  get name(): string {
-    return readText(this.dom, "name");
+class OptionElement extends ValueElement {
+  get label(): string {
+    return this.dom.getAttribute("label") || this.dom.textContent!.trim().replace(/\s+/g, " ");
   }
 
-  set name(name: string) {
-    writeText(this.dom, "name", name);
-  }
-
-  get required(): boolean {
-    return readFlag(this.dom, "required");
-  }
-
-  set required(required: boolean) {
-    writeFlag(this.dom, "required", required);
+  set label(label: string) {
+    assertString("The label", label);
+    this.dom.setAttribute("label", label);
   }
 }
 
-class SelectElement extends FieldElement<IDomValueElement> {
-  get value(): string {
-    return readValue(this.dom);
-  }
-
-  set value(value: string) {
-    writeValue(this.dom, value);
-  }
-}
-
-/** A field to type in. */
-class TextFieldElement extends SelectElement {
-  get placeholder(): string {
-    return readText(this.dom, "placeholder");
-  }
-
-  set placeholder(placeholder: string) {
-    writeText(this.dom, "placeholder", placeholder);
-  }
-
-  get readOnly(): boolean {
-    return readFlag(this.dom, "readonly");
-  }
-
-  set readOnly(readOnly: boolean) {
-    writeFlag(this.dom, "readonly", readOnly);
-  }
-}
-
-class CheckboxElement extends FieldElement<IDomCheckableElement> {
+class CheckboxElement extends WebPageElement<IDomCheckableElement> {
   get checked(): boolean {
     return this.dom.checked;
   }
@@ -320,19 +172,28 @@ class RadioElement extends CheckboxElement {
 /** Takes the DOM's element of its kind. */
 type ElementClass = new (kind: ElementKind, dom: never, context: IElementContext) => WebPageElement;
 
-/** The classes of the kinds that have more than the others. */
-const CLASSES: Readonly<Partial<Record<ElementKind, ElementClass>>> = {
-  a: LinkElement,
-  button: ButtonElement,
+/** The classes of the kinds that have more than attributes. */
+const BASES: Readonly<Partial<Record<ElementKind, ElementClass>>> = {
   checkbox: CheckboxElement,
-  img: ImageElement,
-  input: TextFieldElement,
-  label: LabelElement,
+  input: ValueElement,
   option: OptionElement,
   radio: RadioElement,
-  select: SelectElement,
-  textarea: TextFieldElement,
+  select: ValueElement,
+  textarea: ValueElement,
 };
+
+const classes = new Map<ElementKind, ElementClass>();
+
+/** The class of a kind, with a property for each of its attributes: made when it is needed. */
+function classOf(kind: ElementKind): ElementClass {
+  let known = classes.get(kind);
+  if (known === undefined) {
+    known = class extends (BASES[kind] ?? WebPageElement) {};
+    defineAttributes(known.prototype as WebPageElement, kind);
+    classes.set(kind, known);
+  }
+  return known;
+}
 
 /** Our element for `dom`, which is of this kind. */
 export function createElement(
@@ -340,6 +201,6 @@ export function createElement(
   dom: IDomElement,
   context: IElementContext,
 ): AnyElement {
-  const Class = CLASSES[kind] ?? WebPageElement;
+  const Class = classOf(kind);
   return new Class(kind, dom as never, context) as unknown as AnyElement;
 }

@@ -4,6 +4,7 @@ import {
   createWebPageProvider,
   type CreatableElementKind,
   type IElement,
+  type IOptionElement,
   type IWebPageProvider,
 } from "../src/index.ts";
 import { recordFocus } from "./helpers.ts";
@@ -573,18 +574,48 @@ describe.each(modes)("%s page", (_, create) => {
       ["a", "target", "target"],
       ["a", "rel", "rel"],
       ["a", "download", "download"],
+      ["a", "hreflang", "hreflang"],
+      ["a", "type", "type"],
+      ["a", "ping", "ping"],
       ["img", "src", "src"],
       ["img", "alt", "alt"],
-      ["label", "htmlFor", "for"],
+      ["img", "srcset", "srcset"],
+      ["img", "sizes", "sizes"],
+      ["img", "useMap", "usemap"],
       ["input", "name", "name"],
       ["input", "placeholder", "placeholder"],
+      ["input", "autocomplete", "autocomplete"],
+      ["input", "accept", "accept"],
+      ["input", "pattern", "pattern"],
+      ["input", "min", "min"],
+      ["input", "max", "max"],
+      ["input", "step", "step"],
       ["textarea", "name", "name"],
       ["textarea", "placeholder", "placeholder"],
+      ["textarea", "autocomplete", "autocomplete"],
       ["select", "name", "name"],
+      ["select", "autocomplete", "autocomplete"],
       ["checkbox", "name", "name"],
       ["radio", "name", "name"],
+      ["button", "name", "name"],
+      ["button", "value", "value"],
+      ["optgroup", "label", "label"],
+      ["form", "name", "name"],
+      ["form", "action", "action"],
+      ["form", "target", "target"],
+      ["form", "rel", "rel"],
+      ["fieldset", "name", "name"],
+      ["audio", "src", "src"],
+      ["video", "src", "src"],
+      ["video", "poster", "poster"],
+      ["iframe", "src", "src"],
+      ["iframe", "name", "name"],
+      ["iframe", "allow", "allow"],
+      ["p", "id", "id"],
       ["p", "title", "title"],
-      ["input", "title", "title"],
+      ["p", "lang", "lang"],
+      ["p", "accessKey", "accesskey"],
+      ["label", "htmlFor", "for"],
     ] as const)("reads and changes the text of %s.%s", (kind, property, attribute) => {
       const element = page.createElement(kind) as IElement & Record<typeof property, string>;
       expect(element[property]).toBe("");
@@ -595,20 +626,41 @@ describe.each(modes)("%s page", (_, create) => {
       element[property] = "";
       expect(element.getAttribute(attribute)).toBe("");
       expect(() => (element[property] = 1 as never)).toThrow(
-        new TypeError(`The ${attribute} must be a string, not 1`),
+        new TypeError(`The ${property} must be a string, not 1`),
       );
     });
 
     it.each([
       ["input", "required", "required"],
       ["input", "readOnly", "readonly"],
+      ["input", "disabled", "disabled"],
+      ["input", "multiple", "multiple"],
       ["textarea", "required", "required"],
       ["textarea", "readOnly", "readonly"],
+      ["textarea", "disabled", "disabled"],
       ["select", "required", "required"],
+      ["select", "disabled", "disabled"],
+      ["select", "multiple", "multiple"],
       ["checkbox", "required", "required"],
+      ["checkbox", "disabled", "disabled"],
       ["radio", "required", "required"],
-      ["p", "hidden", "hidden"],
+      ["radio", "disabled", "disabled"],
+      ["button", "disabled", "disabled"],
       ["option", "disabled", "disabled"],
+      ["optgroup", "disabled", "disabled"],
+      ["fieldset", "disabled", "disabled"],
+      ["form", "noValidate", "novalidate"],
+      ["img", "isMap", "ismap"],
+      ["details", "open", "open"],
+      ["dialog", "open", "open"],
+      ["audio", "autoplay", "autoplay"],
+      ["audio", "controls", "controls"],
+      ["audio", "loop", "loop"],
+      ["video", "autoplay", "autoplay"],
+      ["video", "controls", "controls"],
+      ["video", "loop", "loop"],
+      ["p", "hidden", "hidden"],
+      ["p", "inert", "inert"],
     ] as const)("sets and unsets %s.%s", (kind, property, attribute) => {
       const element = page.createElement(kind) as IElement & Record<typeof property, boolean>;
       expect(element[property]).toBe(false);
@@ -704,6 +756,62 @@ describe.each(modes)("%s page", (_, create) => {
       group.append(option);
       list.append(group);
       expect(list.value).toBe("New York");
+    });
+
+    const createOption = (value: string): IOptionElement => {
+      const option = page.createElement("option");
+      option.value = value;
+      return option;
+    };
+
+    it("has no first option in a disabled group", () => {
+      const list = page.createElement("select");
+      const group = page.createElement("optgroup");
+      group.disabled = true;
+      group.append(createOption("a"));
+      list.append(group, createOption("b"));
+      expect(list.value).toBe("b");
+    });
+
+    it("has only the selected options of a list with several", () => {
+      const list = page.createElement("select");
+      list.multiple = true;
+      const [one, two, three] = [createOption("a"), createOption("b"), createOption("c")];
+      list.append(one, two, three);
+      expect(list.value).toBe("");
+      two.setAttribute("selected", "");
+      three.setAttribute("selected", "");
+      expect(list.value).toBe("b");
+    });
+
+    it("keeps the option of a list when it is disabled then", () => {
+      const list = page.createElement("select");
+      const [one, two] = [createOption("a"), createOption("b")];
+      list.append(one, two);
+      one.disabled = true;
+      expect(list.value).toBe("a");
+    });
+
+    it("keeps the option of a list that can then have several", () => {
+      const list = page.createElement("select");
+      list.append(createOption("a"), createOption("b"));
+      list.multiple = true;
+      expect(list.value).toBe("a");
+      list.multiple = false;
+      expect(list.value).toBe("a");
+    });
+
+    it("has the text of an option without a label", () => {
+      const option = page.createElement("option");
+      option.textContent = " New\n  York ";
+      expect(option.label).toBe("New York");
+      option.label = "NYC";
+      expect([option.label, option.value]).toEqual(["NYC", "New York"]);
+      option.label = "";
+      expect(option.label).toBe("New York");
+      expect(() => (option.label = 1 as never)).toThrow(
+        new TypeError("The label must be a string, not 1"),
+      );
     });
 
     it("checks a checkbox and one radio button of each group", () => {
