@@ -26,14 +26,15 @@ Pages are scoped per call site and never leak into unrelated code, making tests 
 > [!NOTE]
 > @solidora/web-page is a **work in progress**!
 > In its current state, it is only a small part of the DOM, with the DOM's own names, not a copy of it.
-> There is no layout, no CSS, and no HTML parser: only a real browser can tell whether a button is visible.
+> There is no layout, no styles, and no HTML parser: only a real browser can tell whether a button is visible.
 > Components of a framework that uses the DOM by itself, such as React or Vue, still need the tools made for them.
 
 ## Features
 
 - **Several modes**: native and manual (your test is the user) - same API for production and tests.
-- **Exact types**: `getElement("input", ...)` has a `value`, `getElement("button", ...)` has none.
-- **Typed selectors**: `getElements("ul#tasks > li.done")` gives list items, and a typo in a kind doesn't compile.
+- **CSS selectors**: find elements by kind, id, classes and parents, e.g. `getElements("ul#tasks > li.done")`.
+- **Checked when compiling**: TypeScript reads the selectors, so an unknown kind or a mistake in the syntax doesn't compile.
+- **Exact types**: `getElement("input#name")` has a `value`, `getElement("button#save")` has none.
 - **Typed shortcuts**: `"ControlOrMeta+S"` is completed by your editor, and a typo doesn't compile.
 - **A user for your tests**: clicks, typing, shortcuts, drags and choices send the same events as a browser, in the same order.
 - **Only in tests**: the code can't act as the user, as production elements don't have one.
@@ -59,10 +60,10 @@ import { createWebPageProvider, type IWebPageProvider } from "@solidora/web-page
 
 class TaskList {
   constructor(page: IWebPageProvider, save: (tasks: readonly string[]) => void) {
-    const name = page.getElement("input", { id: "name" });
-    const tasks = page.getElement("ul", { id: "tasks" });
+    const name = page.getElement("input#name");
+    const tasks = page.getElement("ul#tasks");
 
-    page.getElement("button", { id: "add" }).onClick(() => {
+    page.getElement("button#add").onClick(() => {
       const task = page.createElement("li");
       task.textContent = name.value;
       tasks.append(task);
@@ -71,7 +72,7 @@ class TaskList {
     tasks.onClick((event) => event.target.closest("li")?.remove());
     page.onKeyDown("ControlOrMeta+S", (event) => {
       event.preventDefault();
-      save(tasks.getElements("li").map((task) => task.textContent));
+      save(page.getElements("ul#tasks > li").map((task) => task.textContent));
     });
   }
 }
@@ -102,9 +103,9 @@ it("adds, removes and saves tasks", () => {
   new TaskList(page, save);
 
   // be the user
-  page.getElement("input", { id: "name" }).user.type("Call Ada");
-  page.getElement("button", { id: "add" }).user.click();
-  page.getElements("li")[0].user.click(); // removes "Buy bread"
+  page.getElement("input#name").user.type("Call Ada");
+  page.getElement("button#add").user.click();
+  page.getElements("ul#tasks > li")[0].user.click(); // removes "Buy bread"
   page.user.press("Control+S");
 
   expect(save).toHaveBeenCalledWith(["Call Ada"]);
@@ -134,7 +135,7 @@ class Drawing {
 }
 
 const page = createWebPageProvider().asNative().create();
-new Drawing(page.getElement("canvas", { id: "drawing" }));
+new Drawing(page.getElement("canvas#drawing"));
 ```
 
 ```typescript
@@ -145,7 +146,7 @@ it("draws while the button is down", () => {
       manual.withInitialBody((body) => body.withElement("canvas", { id: "drawing" })),
     )
     .create();
-  const canvas = page.getElement("canvas", { id: "drawing" });
+  const canvas = page.getElement("canvas#drawing");
   const drawing = new Drawing(canvas);
 
   canvas.user.pointerDown();
@@ -185,20 +186,20 @@ createWebPageProvider()
 
 ### Elements
 
-An element is found by its kind, which gives its type. Kinds are the HTML tag names, but for `"checkbox"` and `"radio"`, which are inputs in HTML.
+An element is found by its kind, which gives its type, and by a CSS selector for more. Kinds are the HTML tag names, but for `"checkbox"` and `"radio"`, which are inputs in HTML.
 
 | Method                     | Gives                                                            |
 | -------------------------- | ---------------------------------------------------------------- |
-| `getElement(kind, { id })` | The element. Throws when it is missing                           |
-| `getElement("kind#id")`    | The same, shorter                                                |
+| `getElement("kind#id")`    | The element. Throws when it is missing                           |
+| `getElement(kind, { id })` | The same, for any id                                             |
 | `getElements(kind)`        | Every element of this kind, in page order: elements also have it |
-| `getElements(selector)`    | Every element that a CSS selector finds                          |
+| `getElements(selector)`    | Every element that a selector finds, e.g. `"ul#tasks > li.done"` |
 | `createElement(kind)`      | A new element, which is not on the page until you `append` it    |
 
-`getElement` also throws when the element is of another kind. For an element that may be missing, search the list:
+`getElement` also throws when the element is of another kind. For an element that may be missing, use the list, which is then empty:
 
 ```typescript
-const banner = page.getElements("div").find(({ id }) => id === "banner");
+const [banner] = page.getElements("div#banner");
 banner?.remove();
 ```
 
@@ -228,7 +229,7 @@ The rest of CSS is not there: no `*`, no list with commas, no attributes, no `:f
 An element has the DOM's own names:
 
 ```typescript
-const country = page.getElement("select", { id: "country" });
+const country = page.getElement("select#country");
 country.value = "BE"; // the code chooses: no event
 country.textContent; // also id, classList, getAttribute, setAttribute, removeAttribute
 country.focus(); // also blur, append, remove, closest
