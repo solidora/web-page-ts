@@ -1,6 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createWebPageProvider as createDeterministic } from "../src/deterministic.ts";
-import { createWebPageProvider, type IWebPageProvider } from "../src/index.ts";
+import {
+  createWebPageProvider,
+  type CreatableElementKind,
+  type IElement,
+  type IWebPageProvider,
+} from "../src/index.ts";
 import { recordFocus } from "./helpers.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
 
@@ -561,6 +566,82 @@ describe.each(modes)("%s page", (_, create) => {
       save.disabled = true;
       expect([name.disabled, save.disabled]).toEqual([false, true]);
       expect(save.getAttribute("disabled")).toBe("");
+    });
+
+    it.each([
+      ["a", "href", "href"],
+      ["a", "target", "target"],
+      ["a", "rel", "rel"],
+      ["a", "download", "download"],
+      ["img", "src", "src"],
+      ["img", "alt", "alt"],
+      ["label", "htmlFor", "for"],
+      ["input", "name", "name"],
+      ["input", "placeholder", "placeholder"],
+      ["textarea", "name", "name"],
+      ["textarea", "placeholder", "placeholder"],
+      ["select", "name", "name"],
+      ["checkbox", "name", "name"],
+      ["radio", "name", "name"],
+      ["p", "title", "title"],
+      ["input", "title", "title"],
+    ] as const)("reads and changes the text of %s.%s", (kind, property, attribute) => {
+      const element = page.createElement(kind) as IElement & Record<typeof property, string>;
+      expect(element[property]).toBe("");
+      element.setAttribute(attribute, "/a b");
+      expect(element[property]).toBe("/a b");
+      element[property] = "é";
+      expect(element.getAttribute(attribute)).toBe("é");
+      element[property] = "";
+      expect(element.getAttribute(attribute)).toBe("");
+      expect(() => (element[property] = 1 as never)).toThrow(
+        new TypeError(`The ${attribute} must be a string, not 1`),
+      );
+    });
+
+    it.each([
+      ["input", "required", "required"],
+      ["input", "readOnly", "readonly"],
+      ["textarea", "required", "required"],
+      ["textarea", "readOnly", "readonly"],
+      ["select", "required", "required"],
+      ["checkbox", "required", "required"],
+      ["radio", "required", "required"],
+      ["p", "hidden", "hidden"],
+      ["option", "disabled", "disabled"],
+    ] as const)("sets and unsets %s.%s", (kind, property, attribute) => {
+      const element = page.createElement(kind) as IElement & Record<typeof property, boolean>;
+      expect(element[property]).toBe(false);
+      element[property] = true;
+      expect(element[property]).toBe(true);
+      expect(element.getAttribute(attribute)).toBe("");
+      element[property] = false;
+      expect(element[property]).toBe(false);
+      expect(element.getAttribute(attribute)).toBeUndefined();
+      element.setAttribute(attribute, "false");
+      expect(element[property]).toBe(true);
+    });
+
+    it("has a property only on the kinds that need it", () => {
+      const has = (kind: CreatableElementKind, property: string): boolean =>
+        property in page.createElement(kind);
+      expect([has("a", "rel"), has("li", "rel"), has("img", "href")]).toEqual([true, false, false]);
+      expect([has("option", "name"), has("button", "required")]).toEqual([false, false]);
+      expect([has("select", "placeholder"), has("checkbox", "readOnly")]).toEqual([false, false]);
+      expect([has("checkbox", "value"), has("radio", "value")]).toEqual([false, true]);
+    });
+
+    it("groups the radio buttons by their name", () => {
+      const [red, blue] = page.getElements("radio");
+      blue.name = "other";
+      blue.checked = true;
+      expect([red.checked, blue.checked]).toEqual([true, true]);
+      red.name = "";
+      red.name = "other";
+      blue.checked = false;
+      red.checked = true;
+      blue.checked = true;
+      expect([red.checked, blue.checked]).toEqual([false, true]);
     });
 
     it("reads and changes the value of fields", () => {

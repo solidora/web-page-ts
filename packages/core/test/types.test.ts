@@ -194,6 +194,30 @@ test("a selector with a mistake doesn't compile", () => {
   });
 });
 
+test("the kind gives the properties of an element", () => {
+  check((page, manual) => {
+    const [link] = page.getElements("a");
+    expectTypeOf([link.href, link.target, link.rel, link.download]).toEqualTypeOf<string[]>();
+    expectTypeOf(page.getElement("img#a").src).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("label#a").htmlFor).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("textarea#a").readOnly).toEqualTypeOf<boolean>();
+    expectTypeOf(page.getElements("input, select")[0].required).toEqualTypeOf<boolean>();
+    expectTypeOf(page.body.title).toEqualTypeOf<string>();
+    expectTypeOf(manual.getElement("a#b").rel).toEqualTypeOf<string>();
+    // @ts-expect-error: a typo
+    link.rell = "noopener";
+    // @ts-expect-error: a list item has no address
+    page.createElement("li").href = "/";
+    // @ts-expect-error: a boolean
+    page.getElement("input#a").required = "";
+    // @ts-expect-error: a list has no placeholder
+    page.getElement("select#a").placeholder = "a";
+    // @ts-expect-error: a checkbox can't be read-only
+    page.getElement("checkbox#a").readOnly = true;
+    link.setAttribute("tooltip", "any name");
+  });
+});
+
 test("elements of different kinds are different types", () => {
   expectTypeOf<IInputElement>().not.toExtend<IButtonElement>();
   expectTypeOf<IElement<"ul">>().not.toExtend<IElement<"li">>();

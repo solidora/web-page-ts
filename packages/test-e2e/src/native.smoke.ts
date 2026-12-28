@@ -30,6 +30,10 @@ function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): 
     box.setAttribute("title", "a, b");
     const both = form.getElements('checkbox[title="a, b"], input');
     check(both.length === 2 && both[0] === name && both[1] === box, "elements of two selectors");
+    name.required = true;
+    name.placeholder = "Your name";
+    check(name.getAttribute("required") === "", "a flag");
+    check(name.getAttribute("placeholder") === "Your name", "a text");
     const filter = { classNames: ["smoke"], attributes: { title: "a, b", id: true } } as const;
     check(form.getElements("checkbox", filter)[0] === box, "elements of a filter");
     const rest = form.getElements('input:not(.smoke), checkbox[title^="b"]');

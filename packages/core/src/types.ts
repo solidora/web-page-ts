@@ -164,6 +164,10 @@ export interface IElement<TKind extends ElementKind = ElementKind>
   /** The text of the element and of what it contains. Setting it replaces everything inside. */
   textContent: string;
   readonly classList: IClassList;
+  /** The text that a browser shows next to the pointer. Empty when the element has none. */
+  title: string;
+  /** Whether it has the "hidden" attribute. Styles can hide it too, which this doesn't say. */
+  hidden: boolean;
   /** `undefined` when the element doesn't have it. */
   getAttribute(name: string): string | undefined;
   /** @throws {TypeError} If this would change the kind, e.g. the "type" of a checkbox. */
@@ -191,28 +195,65 @@ export interface IElement<TKind extends ElementKind = ElementKind>
   closest<K extends ElementKind>(kind: K): WebPageElements[K] | undefined;
 }
 
+/** A link. Each property is empty when the link doesn't have it. */
+export interface ILinkElement extends IElement<"a"> {
+  /** As it is written, e.g. `"/help"`: the DOM gives the whole address instead. */
+  href: string;
+  /** Where it opens, e.g. `"_blank"`. */
+  target: string;
+  /** What the other page is to this one, e.g. `"noopener"`. */
+  rel: string;
+  /** The name of the file that it saves. */
+  download: string;
+}
+
+/** An image. Each property is empty when the image doesn't have it. */
+export interface IImageElement extends IElement<"img"> {
+  /** As it is written, e.g. `"/logo.svg"`: the DOM gives the whole address instead. */
+  src: string;
+  /** The text to use instead of the image. */
+  alt: string;
+}
+
+/** The label of a field. */
+export interface ILabelElement extends IElement<"label"> {
+  /** The id of its field, or an empty string: the field can be inside of the label instead. */
+  htmlFor: string;
+}
+
+/** What every field of a form has. */
+export interface IFieldProperties {
+  /** What the form calls it, or an empty string. */
+  name: string;
+  /** Whether the form needs it. */
+  required: boolean;
+  disabled: boolean;
+}
+
+/** What a field to type in has. */
+export interface ITextFieldProperties extends IFieldProperties {
+  value: string;
+  /** The text to show while the field is empty, or an empty string. */
+  placeholder: string;
+  /** Whether the user can't change the value. */
+  readOnly: boolean;
+}
+
 /** A button. */
 export interface IButtonElement extends IElement<"button"> {
   disabled: boolean;
 }
 
 /** A field with a text value: any HTML input but a checkbox or a radio button. */
-export interface IInputElement extends IElement<"input"> {
-  value: string;
-  disabled: boolean;
-}
+export interface IInputElement extends IElement<"input">, ITextFieldProperties {}
 
 /** A field with several lines. */
-export interface ITextareaElement extends IElement<"textarea"> {
-  value: string;
-  disabled: boolean;
-}
+export interface ITextareaElement extends IElement<"textarea">, ITextFieldProperties {}
 
 /** A list to choose from. */
-export interface ISelectElement extends IElement<"select"> {
+export interface ISelectElement extends IElement<"select">, IFieldProperties {
   /** The value of the chosen option, or an empty string. */
   value: string;
-  disabled: boolean;
 }
 
 /** One choice of a "select". */
@@ -223,17 +264,15 @@ export interface IOptionElement extends IElement<"option"> {
 }
 
 /** A checkbox. */
-export interface ICheckboxElement extends IElement<"checkbox"> {
+export interface ICheckboxElement extends IElement<"checkbox">, IFieldProperties {
   checked: boolean;
-  disabled: boolean;
 }
 
 /** A radio button. */
-export interface IRadioElement extends IElement<"radio"> {
-  /** Checking one unchecks the others with the same "name" attribute in the same form. */
+export interface IRadioElement extends IElement<"radio">, IFieldProperties {
+  /** Checking one unchecks the others with the same `name` in the same form. */
   checked: boolean;
   value: string;
-  disabled: boolean;
 }
 
 type PlainElements = { readonly [K in PlainElementKind]: IElement<K> };
@@ -243,9 +282,12 @@ type PlainElements = { readonly [K in PlainElementKind]: IElement<K> };
  * inputs in HTML.
  */
 export interface WebPageElements extends PlainElements {
+  readonly a: ILinkElement;
   readonly button: IButtonElement;
   readonly checkbox: ICheckboxElement;
+  readonly img: IImageElement;
   readonly input: IInputElement;
+  readonly label: ILabelElement;
   readonly option: IOptionElement;
   readonly radio: IRadioElement;
   readonly select: ISelectElement;

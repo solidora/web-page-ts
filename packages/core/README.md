@@ -34,6 +34,7 @@ Pages are scoped per call site and never leak into unrelated code, making tests 
 - **Several modes**: native and manual (your test is the user) - same API for production and tests.
 - **Compile-time CSS selectors**: `getElements("ul#tasks > li.done")` gives list items, and a mistake in the selector doesn't compile.
 - **Exact types**: `getElement("input#name")` has a `value`, `getElement("button#save")` has none.
+- **Typed attributes**: `link.rel = "noopener"` and `input.required = true`, and a typo doesn't compile.
 - **Typed shortcuts**: `"ControlOrMeta+S"` is completed by your editor, and a typo doesn't compile.
 - **A user for your tests**: clicks, typing, shortcuts, drags and choices send the same events as a browser, in the same order.
 - **Only in tests**: the code can't act as the user, as production elements don't have one.
@@ -212,7 +213,7 @@ page.getElement("input#name").value;
 page.getElement(`li#task-${number}`).remove();
 page.getElements("checkbox.urgent").filter(({ checked }) => checked);
 page.getElements("ul#tasks > li.done").forEach((task) => task.remove());
-page.getElements('a[target="_blank"]').forEach((link) => link.setAttribute("rel", "noopener"));
+page.getElements('a[target="_blank"]').forEach((link) => (link.rel = "noopener"));
 page.getElements("input, textarea").map(({ value }) => value);
 ```
 
@@ -252,11 +253,32 @@ An element has the DOM's own names:
 ```typescript
 const country = page.getElement("select#country");
 country.value = "BE"; // the code chooses: no event
-country.textContent; // also id, classList, getAttribute, setAttribute, removeAttribute
+country.textContent; // also id, classList
 country.focus(); // also blur, append, remove, closest
 ```
 
-What is missing is always `undefined`, never `null`.
+A method that finds nothing gives `undefined`, never `null`.
+
+The usual attributes are properties, typed by the kind. One that is missing is an empty text, or `false`:
+
+| Kind                          | Properties                                                |
+| ----------------------------- | --------------------------------------------------------- |
+| Every element                 | `id`, `title`, `hidden`                                   |
+| `a`                           | `href`, `target`, `rel`, `download`                       |
+| `img`                         | `src`, `alt`                                              |
+| `label`                       | `htmlFor`                                                 |
+| `input`, `textarea`           | `name`, `placeholder`, `required`, `readOnly`, `disabled` |
+| `checkbox`, `radio`, `select` | `name`, `required`, `disabled`                            |
+| `button`, `option`            | `disabled`                                                |
+
+`href` and `src` are what is written, such as `"/help"`: the DOM gives the whole address instead.
+
+For any other attribute, yours included, use `getAttribute`, `setAttribute` and `removeAttribute`. They accept any name, so a typo compiles:
+
+```typescript
+country.setAttribute("aria-label", "Country");
+country.getAttribute("tooltip"); // undefined when it is missing
+```
 
 ### Events
 
@@ -292,7 +314,7 @@ expect(page.user.press("Control+S").defaultPrevented).toBe(true);
 
 The user does what a browser would let them do: a click gives the focus, checks a checkbox and goes from a label to its field, and a disabled button has no click. An error thrown by one of your listeners goes up to the test.
 
-Some effects are not simulated: `press` only sends the events of the keys, and never writes, moves the focus or clicks. Submitting a form, scrolling, the clipboard and dropping files don't exist either.
+Some effects are not simulated: `press` only sends the events of the keys, and never writes, moves the focus or clicks. Submitting a form, scrolling, the clipboard and dropping files don't exist either. A `hidden` element still reacts to your test, though a real user couldn't reach it.
 
 ## Errors
 
