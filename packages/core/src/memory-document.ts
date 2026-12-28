@@ -1,0 +1,58 @@
+import type { IDomDocument } from "./dom.ts";
+import { MemoryElement } from "./memory-element.ts";
+import { type EventDetails, MemoryEventTarget, sendEvent } from "./memory-events.ts";
+
+/** The document of a page in memory, without layout, style or script. */
+export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
+  readonly body: MemoryElement = new MemoryElement("body", this);
+  #focused: MemoryElement | undefined;
+
+  createElement(name: string): MemoryElement {
+    return new MemoryElement(name, this);
+  }
+
+  getElementById(id: string): MemoryElement | null {
+    const all = [this.body, ...this.body.descendants];
+    return all.find((element) => element.getAttribute("id") === id) ?? null;
+  }
+
+  getElementsByTagName(name: string): readonly MemoryElement[] {
+    return name === "body" ? [this.body] : this.body.getElementsByTagName(name);
+  }
+
+  /** The element with the focus. One that was removed or disabled doesn't have it any more. */
+  get focused(): MemoryElement | undefined {
+    return this.#focused?.isFocusable ? this.#focused : undefined;
+  }
+
+  /** Gives the focus to `element`, or to none. */
+  moveFocus(element: MemoryElement | undefined): void {
+    if (this.focused === element) return;
+    this.#takeFocus();
+    // A listener may have given the focus to another element, or removed this one.
+    if (element === undefined || this.focused !== undefined || !element.isFocusable) return;
+    this.#focused = element;
+    sendEvent([element], "focus");
+  }
+
+  #takeFocus(): void {
+    const { focused } = this;
+    this.#focused = undefined;
+    if (focused === undefined) return;
+    this.finishChange(focused);
+    sendEvent([focused], "blur");
+  }
+
+  /** Says that the user is done with changing `element`, if they did. */
+  finishChange(element: MemoryElement): void {
+    if (element.finishChange()) this.send(element, "change");
+  }
+
+  /**
+   * Sends an event to `element`, its parents and the page. Returns whether a listener called
+   * `preventDefault()`.
+   */
+  send(element: MemoryElement, type: string, details?: EventDetails): boolean {
+    return sendEvent([...element.ancestry, this], type, details);
+  }
+}

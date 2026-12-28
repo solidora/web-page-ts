@@ -1,0 +1,275 @@
+import type { PlainElementKind } from "./kinds.ts";
+import type { Shortcut } from "./shortcut-types.ts";
+
+// ------------------------------------------------------------------ events
+
+/** What every event has. It goes from its element to the parents, then to the page. */
+export interface IPageEvent {
+  /**
+   * The element it happened on. For what isn't one of our kinds, such as an SVG icon in a button,
+   * the nearest parent that is.
+   */
+  readonly target: AnyElement;
+  /** Stops what the browser does by itself, such as saving the page on Control+S. */
+  readonly preventDefault: () => void;
+  /** Stops the event from reaching the parents and the page. */
+  readonly stopPropagation: () => void;
+}
+
+/** The keys that are held down during an event. */
+export interface IModifierKeys {
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  /** Command on a Mac, or the Windows key. */
+  readonly metaKey: boolean;
+}
+
+/** A key that goes down or up. */
+export interface IKeyEvent extends IPageEvent, IModifierKeys {
+  /** What the key gives, e.g. `"s"`, `"S"`, `"?"` or `"Enter"`. */
+  readonly key: string;
+  /** Whether the event comes from the key being held down. */
+  readonly repeat: boolean;
+}
+
+/** Where the pointer is, in pixels, from the top left corner of what the browser shows. */
+export interface IPointerPosition {
+  readonly clientX: number;
+  readonly clientY: number;
+}
+
+/** What the pointer does: a mouse, a finger or a pen. */
+export interface IPagePointerEvent extends IPageEvent, IModifierKeys, IPointerPosition {
+  /** 0 is the main button, 1 the middle one, 2 the secondary one, and -1 none, for a move. */
+  readonly button: number;
+}
+
+/** What each `on...` method returns. */
+export interface IEventListener {
+  /** Stops listening. */
+  readonly dispose: () => void;
+  readonly [Symbol.dispose]: () => void;
+}
+
+/** Listens to the keyboard. */
+export interface IKeyEventReceiver {
+  /**
+   * Calls `handler` when exactly the keys of `shortcut` are down, e.g. `"ControlOrMeta+S"`. While a
+   * key is held down, it is called again. It isn't while an input method composes a character.
+   * @throws {TypeError} If `shortcut` is not one, or `handler` is not a function.
+   */
+  onKeyDown(shortcut: Shortcut, handler: (event: IKeyEvent) => void): IEventListener;
+  /**
+   * Calls `handler` for each key that goes down.
+   * @throws {TypeError} If `handler` is not a function.
+   */
+  onKeyDown(handler: (event: IKeyEvent) => void): IEventListener;
+  /**
+   * Calls `handler` for each key that goes up.
+   * @throws {TypeError} If `handler` is not a function.
+   */
+  onKeyUp(handler: (event: IKeyEvent) => void): IEventListener;
+}
+
+/** Listens to the pointer. Each method throws a `TypeError` if `handler` is not a function. */
+export interface IPointerEventReceiver {
+  /** Calls `handler` for each click of the main button. Disabled controls have none. */
+  onClick(handler: (event: IPagePointerEvent) => void): IEventListener;
+  /** Calls `handler` for each button that goes down. */
+  onPointerDown(handler: (event: IPagePointerEvent) => void): IEventListener;
+  /** Calls `handler` for each move of the pointer. */
+  onPointerMove(handler: (event: IPagePointerEvent) => void): IEventListener;
+  /** Calls `handler` for each button that goes up. */
+  onPointerUp(handler: (event: IPagePointerEvent) => void): IEventListener;
+}
+
+/**
+ * Listens to what the user changes: what the code changes has no event. Each method throws a
+ * `TypeError` if `handler` is not a function.
+ */
+export interface IValueEventReceiver {
+  /** Calls `handler` for each change, e.g. each character. */
+  onInput(handler: (event: IPageEvent) => void): IEventListener;
+  /** Calls `handler` once a change is done: for a text field, on Enter or when it loses the focus. */
+  onChange(handler: (event: IPageEvent) => void): IEventListener;
+}
+
+/**
+ * Listens to the focus of one element: these events don't go to the parents. Each method throws a
+ * `TypeError` if `handler` is not a function.
+ */
+export interface IFocusEventReceiver {
+  /** Calls `handler` when the element gets the focus. */
+  onFocus(handler: (event: IPageEvent) => void): IEventListener;
+  /** Calls `handler` when the element loses the focus. */
+  onBlur(handler: (event: IPageEvent) => void): IEventListener;
+}
+
+/** What the page and its elements can both listen to. */
+export interface IPageEventReceiver
+  extends IKeyEventReceiver, IPointerEventReceiver, IValueEventReceiver {}
+
+// ------------------------------------------------------------------ elements
+
+/** The classes of an element. Each method throws a `TypeError` for a class with a space. */
+export interface IClassList {
+  readonly add: (...names: readonly string[]) => void;
+  readonly remove: (...names: readonly string[]) => void;
+  /** Adds the class if it is missing, removes it otherwise. `force` says which one to do. */
+  readonly toggle: (name: string, force?: boolean) => boolean;
+  readonly contains: (name: string) => boolean;
+}
+
+/** Finds every element of a kind. */
+export interface IElementsGetter {
+  /**
+   * Every element of this kind inside, in page order, or an empty list. The list doesn't change
+   * afterwards.
+   * @throws {TypeError} If `kind` is unknown.
+   */
+  getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][];
+}
+
+/** An element of the page: the same object each time, so `===` compares two elements. */
+export interface IElement<TKind extends ElementKind = ElementKind>
+  extends IElementsGetter, IPageEventReceiver, IFocusEventReceiver {
+  /** What it is, which TypeScript can use: `if (element.kind === "checkbox") element.checked`. */
+  readonly kind: TKind;
+  /** Empty when the element has none. */
+  id: string;
+  /** The text of the element and of what it contains. Setting it replaces everything inside. */
+  textContent: string;
+  readonly classList: IClassList;
+  /** `undefined` when the element doesn't have it. */
+  getAttribute(name: string): string | undefined;
+  /** @throws {TypeError} If this would change the kind, e.g. the "type" of a checkbox. */
+  setAttribute(name: string, value: string): void;
+  /** @throws {TypeError} If this would change the kind, e.g. the "type" of a checkbox. */
+  removeAttribute(name: string): void;
+  /** Gives it the focus, if it can have it. */
+  focus(): void;
+  /** Takes the focus away from it. */
+  blur(): void;
+  /**
+   * Adds `children` at the end. One that is already on the page moves.
+   * @throws {TypeError} If one is the body, contains this element, or comes from another page.
+   */
+  append(...children: readonly IElement[]): void;
+  /**
+   * Takes the element off the page. It can be appended again.
+   * @throws {TypeError} If it is the body.
+   */
+  remove(): void;
+  /**
+   * The element itself, or its nearest parent, of this kind.
+   * @throws {TypeError} If `kind` is unknown.
+   */
+  closest<K extends ElementKind>(kind: K): WebPageElements[K] | undefined;
+}
+
+/** A button. */
+export interface IButtonElement extends IElement<"button"> {
+  disabled: boolean;
+}
+
+/** A field with a text value: any HTML input but a checkbox or a radio button. */
+export interface IInputElement extends IElement<"input"> {
+  value: string;
+  disabled: boolean;
+}
+
+/** A field with several lines. */
+export interface ITextareaElement extends IElement<"textarea"> {
+  value: string;
+  disabled: boolean;
+}
+
+/** A list to choose from. */
+export interface ISelectElement extends IElement<"select"> {
+  /** The value of the chosen option, or an empty string. */
+  value: string;
+  disabled: boolean;
+}
+
+/** One choice of a "select". */
+export interface IOptionElement extends IElement<"option"> {
+  /** Its text, when it has no value of its own. */
+  value: string;
+  disabled: boolean;
+}
+
+/** A checkbox. */
+export interface ICheckboxElement extends IElement<"checkbox"> {
+  checked: boolean;
+  disabled: boolean;
+}
+
+/** A radio button. */
+export interface IRadioElement extends IElement<"radio"> {
+  /** Checking one unchecks the others with the same "name" attribute in the same form. */
+  checked: boolean;
+  value: string;
+  disabled: boolean;
+}
+
+type PlainElements = { readonly [K in PlainElementKind]: IElement<K> };
+
+/**
+ * The element of each kind. Kinds are the HTML tag names, but for "checkbox" and "radio", which are
+ * inputs in HTML.
+ */
+export interface WebPageElements extends PlainElements {
+  readonly button: IButtonElement;
+  readonly checkbox: ICheckboxElement;
+  readonly input: IInputElement;
+  readonly option: IOptionElement;
+  readonly radio: IRadioElement;
+  readonly select: ISelectElement;
+  readonly textarea: ITextareaElement;
+}
+
+/** Each kind of element. */
+export type ElementKind = keyof WebPageElements;
+
+/** Each kind of element that the code can create: every one but the body. */
+export type CreatableElementKind = Exclude<ElementKind, "body">;
+
+/** An element of any kind: testing its `kind` tells which one. */
+export type AnyElement = WebPageElements[ElementKind];
+
+// ------------------------------------------------------------------ the page
+
+/** Says which element to find. */
+export interface IElementId {
+  readonly id: string;
+}
+
+/** Finds one element. */
+export interface IElementGetter {
+  /**
+   * The element with this id, e.g. `getElement("button", { id: "save" })`.
+   * @throws {Error} If it is missing, or of another kind.
+   * @throws {TypeError} If `kind` is unknown, or the id is not a string or is empty.
+   */
+  readonly getElement: <K extends ElementKind>(kind: K, by: IElementId) => WebPageElements[K];
+}
+
+/** Creates elements. */
+export interface IElementCreator {
+  /**
+   * A new element, which is not on the page until it is appended.
+   * @throws {TypeError} If `kind` is unknown, or is "body".
+   */
+  readonly createElement: <K extends CreatableElementKind>(kind: K) => WebPageElements[K];
+}
+
+/** A web page: what to inject in the code that uses one. */
+export interface IWebPageProvider
+  extends IElementGetter, IElementsGetter, IElementCreator, IPageEventReceiver {
+  /**
+   * Where to append what has no other parent.
+   * @throws {Error} If the browser hasn't read the body yet: load the code as a module.
+   */
+  readonly body: IElement<"body">;
+}

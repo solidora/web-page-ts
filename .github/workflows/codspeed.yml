@@ -1,0 +1,28 @@
+name: CodSpeed
+
+# Runs the benchmarks of packages/*/bench under CodSpeed's CPU simulation: each run on main is
+# the baseline, and each pull request gets a report comparing its benchmarks against it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize]
+  # Lets CodSpeed run the benchmarks on demand, e.g. to backtest a commit.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    name: "[shared] Run benchmarks"
+    permissions:
+      contents: read
+      # Uploads the results to CodSpeed.
+      id-token: write
+      # Find out whether CodSpeed's credit is used up.
+      actions: read
+      checks: read
+    uses: solidora/_workflows/.github/workflows/ts-benchmarks.yml@main
+    with:
+      simulation: vp run bench

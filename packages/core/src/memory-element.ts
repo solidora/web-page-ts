@@ -1,0 +1,244 @@
+import type { IDomCheckableElement } from "./dom.ts";
+import { HTML_NAMESPACE, kindOf } from "./kinds.ts";
+import type { MemoryDocument } from "./memory-document.ts";
+import { MemoryEventTarget } from "./memory-events.ts";
+import type { ElementKind } from "./types.ts";
+
+/** What the user acts on: it can have the focus, be disabled and have a label. */
+export const CONTROL_KINDS: ReadonlySet<unknown> = new Set<ElementKind>([
+  "button",
+  "checkbox",
+  "input",
+  "radio",
+  "select",
+  "textarea",
+]);
+
+/** What the value is until something writes one. */
+const INITIAL_VALUES: Readonly<Partial<Record<ElementKind, (element: MemoryElement) => string>>> = {
+  input: (element) => element.getAttribute("value") ?? "",
+  option: (element) =>
+    element.getAttribute("value") ?? element.textContent.trim().replace(/\s+/g, " "),
+  select: (element) => element.chosenOption?.value ?? "",
+  textarea: (element) => element.textContent,
+};
+
+const initialValueOfOthers = (element: MemoryElement): string =>
+  element.getAttribute("value") ?? "on";
+
+/** What a field keeps of the value that it is given. */
+const CLEAN_VALUES: Readonly<Partial<Record<ElementKind, (value: string) => string>>> = {
+  input: (value) => value.replace(/[\r\n]/g, ""),
+  textarea: (value) => value.replace(/\r\n?/g, "\n"),
+};
+
+/** The option that a list has, when `chosen` was the last one chosen. `null`: none. */
+function findChosen(
+  options: readonly MemoryElement[],
+  chosen: MemoryElement | null | undefined,
+): MemoryElement | null | undefined {
+  if (chosen === null || (chosen !== undefined && options.includes(chosen))) return chosen;
+  const selected = options.filter((option) => option.hasAttribute("selected")).pop();
+  return selected ?? options.find((option) => !option.isDisabled);
+}
+
+/** An element of the page in memory: what the DOM's does, for the part that ours needs. */
+export class MemoryElement extends MemoryEventTarget implements IDomCheckableElement {
+  readonly localName: string;
+  readonly namespaceURI: string = HTML_NAMESPACE;
+  readonly #document: MemoryDocument;
+  readonly #attributes = new Map<string, string>();
+  #parent: MemoryElement | null = null;
+  #content: readonly (string | MemoryElement)[] = [];
+  /** Until it is set, the value of a field comes from its attribute or its text. */
+  #value: string | undefined;
+  /** Until it is set, the "checked" attribute says it. */
+  #checked: boolean | undefined;
+  /** Until it is set, a list has its first option. `null`: none. */
+  #chosen: MemoryElement | null | undefined;
+  /** The value before what the user wrote since the last "change" event. */
+  #valueBefore: string | undefined;
+
+  constructor(localName: string, document: MemoryDocument) {
+    super();
+    this.localName = localName;
+    this.#document = document;
+  }
+
+  get kind(): ElementKind {
+    // Only our kinds are ever created.
+    return kindOf(this) as ElementKind;
+  }
+
+  // ---------------------------------------------------------------- tree
+
+  get parentElement(): MemoryElement | null {
+    return this.#parent;
+  }
+
+  /** The element and its parents. */
+  get ancestry(): readonly MemoryElement[] {
+    return this.#parent === null ? [this] : [this, ...this.#parent.ancestry];
+  }
+
+  get isOnPage(): boolean {
+    return this.ancestry.includes(this.#document.body);
+  }
+
+  get #children(): readonly MemoryElement[] {
+    return this.#content.filter((item): item is MemoryElement => typeof item !== "string");
+  }
+
+  /** Everything it contains, in page order. */
+  get descendants(): readonly MemoryElement[] {
+    return this.#children.flatMap((child) => [child, ...child.descendants]);
+  }
+
+  getElementsByTagName(name: string): readonly MemoryElement[] {
+    return this.descendants.filter(({ localName }) => localName === name);
+  }
+
+  append(child: MemoryElement): void {
+    child.remove();
+    child.#parent = this;
+    this.#content = [...this.#content, child];
+    // A checked radio button unchecks those of the group it joins.
+    for (const added of [child, ...child.descendants]) {
+      if (added.kind === "radio" && added.checked) added.checked = true;
+    }
+  }
+
+  remove(): void {
+    const parent = this.#parent;
+    if (parent === null) return;
+    parent.#content = parent.#content.filter((item) => item !== this);
+    this.#parent = null;
+  }
+
+  get textContent(): string {
+    return this.#content
+      .map((item) => (typeof item === "string" ? item : item.textContent))
+      .join("");
+  }
+
+  set textContent(text: string) {
+    for (const child of this.#children) child.#parent = null;
+    this.#content = text === "" ? [] : [text];
+  }
+
+  // ---------------------------------------------------------------- attributes
+
+  getAttribute(name: string): string | null {
+    return this.#attributes.get(name.toLowerCase()) ?? null;
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.#attributes.set(name.toLowerCase(), value);
+  }
+
+  removeAttribute(name: string): void {
+    this.#attributes.delete(name.toLowerCase());
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.getAttribute(name) !== null;
+  }
+
+  // ---------------------------------------------------------------- value
+
+  get value(): string {
+    const initialValueOf = INITIAL_VALUES[this.kind] ?? initialValueOfOthers;
+    return this.#value ?? initialValueOf(this);
+  }
+
+  set value(value: string) {
+    const clean = CLEAN_VALUES[this.kind];
+    if (clean !== undefined) this.#value = clean(value);
+    else if (this.kind === "select") this.#chosen = this.#findOption(value);
+    else this.setAttribute("value", value);
+  }
+
+  #findOption(value: string): MemoryElement | null {
+    return this.options.find((option) => option.value === value) ?? null;
+  }
+
+  /** Adds what the user types at the end of the value. */
+  type(text: string): void {
+    this.#valueBefore ??= this.value;
+    this.value += text;
+  }
+
+  /** Whether the user changed the value since the last time that this was called. */
+  finishChange(): boolean {
+    const before = this.#valueBefore;
+    this.#valueBefore = undefined;
+    return before !== undefined && before !== this.value;
+  }
+
+  /** The options of a list. */
+  get options(): readonly MemoryElement[] {
+    return this.getElementsByTagName("option");
+  }
+
+  get chosenOption(): MemoryElement | null | undefined {
+    return findChosen(this.options, this.#chosen);
+  }
+
+  /** Chooses one of the options. Returns whether it wasn't chosen yet. */
+  choose(option: MemoryElement): boolean {
+    if (this.chosenOption === option) return false;
+    this.#chosen = option;
+    return true;
+  }
+
+  get checked(): boolean {
+    return this.#checked ?? this.hasAttribute("checked");
+  }
+
+  set checked(checked: boolean) {
+    this.#checked = checked;
+    if (checked) for (const other of this.#radioGroup) other.#checked = false;
+  }
+
+  /** The other radio buttons that can't be checked at the same time. */
+  get #radioGroup(): readonly MemoryElement[] {
+    const name = this.getAttribute("name");
+    if (this.kind !== "radio" || !name) return [];
+    const { ancestry } = this;
+    const formOf = (element: MemoryElement): MemoryElement | undefined =>
+      element.ancestry.find(({ localName }) => localName === "form");
+    const form = formOf(this);
+    return ancestry[ancestry.length - 1].descendants.filter(
+      (other) =>
+        other !== this &&
+        other.kind === "radio" &&
+        other.getAttribute("name") === name &&
+        formOf(other) === form,
+    );
+  }
+
+  /** The radio button of the same group that is checked. */
+  get checkedInGroup(): MemoryElement | undefined {
+    return this.#radioGroup.find(({ checked }) => checked);
+  }
+
+  // ---------------------------------------------------------------- focus
+
+  get isDisabled(): boolean {
+    return this.hasAttribute("disabled");
+  }
+
+  get isFocusable(): boolean {
+    if (!this.isOnPage) return false;
+    if (CONTROL_KINDS.has(this.kind)) return !this.isDisabled;
+    return this.hasAttribute("tabindex") || (this.localName === "a" && this.hasAttribute("href"));
+  }
+
+  focus(): void {
+    if (this.isFocusable) this.#document.moveFocus(this);
+  }
+
+  blur(): void {
+    if (this.#document.focused === this) this.#document.moveFocus(undefined);
+  }
+}

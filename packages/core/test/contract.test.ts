@@ -1,0 +1,516 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { createWebPageProvider as createDeterministic } from "../src/deterministic.ts";
+import { createWebPageProvider, type IWebPageProvider } from "../src/index.ts";
+import { recordFocus } from "./helpers.ts";
+import { closeWindow, openWindow } from "./jsdom.ts";
+
+const HTML = [
+  '<h1 id="title" class="big  blue">Tasks</h1>',
+  '<form id="form"><input id="name" value="Ada" disabled><textarea id="notes">a\nb</textarea>',
+  '<input type="checkbox" id="done" checked>',
+  '<input type="radio" id="red" name="color" value="r" checked>',
+  '<input type="radio" id="blue" name="color">',
+  '<select id="country"><option value="FR">France</option><option id="be"> Belgium </option></select>',
+  '<button id="save">Save</button></form>',
+  '<ul id="tasks">All:<li id="one">One</li><li id="two" class="x">Two <b>bold</b></li></ul>',
+  '<a id="help" href="/help" tabindex="0">Help</a>',
+].join("");
+
+const modes: readonly (readonly [string, () => IWebPageProvider])[] = [
+  [
+    "native",
+    () => {
+      openWindow(HTML);
+      return createWebPageProvider().asNative().create();
+    },
+  ],
+  [
+    "manual",
+    () =>
+      createDeterministic()
+        .asManual((manual) =>
+          manual.withInitialBody((body) =>
+            body
+              .withElement("h1", { id: "title", textContent: "Tasks", classNames: ["big", "blue"] })
+              .withElement("form", { id: "form" }, (form) =>
+                form
+                  .withElement("input", { id: "name", value: "Ada", disabled: true })
+                  .withElement("textarea", { id: "notes", textContent: "a\nb" })
+                  .withElement("checkbox", { id: "done", checked: true })
+                  .withElement("radio", {
+                    id: "red",
+                    value: "r",
+                    checked: true,
+                    attributes: { name: "color" },
+                  })
+                  .withElement("radio", { id: "blue", attributes: { name: "color" } })
+                  .withElement("select", { id: "country" }, (country) =>
+                    country
+                      .withElement("option", { value: "FR", textContent: "France" })
+                      .withElement("option", { id: "be", textContent: " Belgium " }),
+                  )
+                  .withElement("button", { id: "save", textContent: "Save" }),
+              )
+              .withElement("ul", { id: "tasks", textContent: "All:" }, (tasks) =>
+                tasks
+                  .withElement("li", { id: "one", textContent: "One" })
+                  .withElement("li", { id: "two", textContent: "Two ", classNames: ["x"] }, (two) =>
+                    two.withElement("b", { textContent: "bold" }),
+                  ),
+              )
+              .withElement("a", {
+                id: "help",
+                textContent: "Help",
+                attributes: { HREF: "/help", tabindex: "0" },
+              }),
+          ),
+        )
+        .create(),
+  ],
+];
+
+afterAll(closeWindow);
+
+describe.each(modes)("%s page", (_, create) => {
+  let page: IWebPageProvider;
+  beforeEach(() => {
+    page = create();
+  });
+
+  describe("finding elements", () => {
+    it("finds an element by its id, always the same object", () => {
+      const save = page.getElement("button", { id: "save" });
+      expect(save.kind).toBe("button");
+      expect(save.id).toBe("save");
+      expect(page.getElement("button", { id: "save" })).toBe(save);
+      expect(page.getElements("button")).toEqual([save]);
+    });
+
+    it("says that an element is missing", () => {
+      expect(() => page.getElement("button", { id: "nope" })).toThrow(
+        'The page has no button with the id "nope"',
+      );
+    });
+
+    it("refuses another kind", () => {
+      expect(() => page.getElement("input", { id: "done" })).toThrow(
+        'The element "done" is of the kind "checkbox", not "input"',
+      );
+    });
+
+    it("refuses what is not a kind or an id", () => {
+      expect(() => page.getElement("buton" as "button", { id: "save" })).toThrow(
+        new TypeError('There is no kind of element "buton"'),
+      );
+      expect(() => page.getElements("svg" as "button")).toThrow(TypeError);
+      expect(() => page.body.closest("script" as "button")).toThrow(TypeError);
+      expect(() => page.getElement("button", { id: "" })).toThrow(
+        new TypeError('The id must be a string that isn\'t empty, not ""'),
+      );
+      expect(() => page.getElement("button", "save" as never)).toThrow(
+        new TypeError('What to find must be an object, not "save"'),
+      );
+      expect(() => page.getElement("button", null as never)).toThrow(
+        new TypeError("What to find must be an object, not null"),
+      );
+    });
+
+    it("lists the elements of a kind in page order", () => {
+      const ids = (kind: "input" | "checkbox" | "radio" | "li" | "table"): string[] =>
+        page.getElements(kind).map(({ id }) => id);
+      expect(ids("input")).toEqual(["name"]);
+      expect(ids("checkbox")).toEqual(["done"]);
+      expect(ids("radio")).toEqual(["red", "blue"]);
+      expect(ids("li")).toEqual(["one", "two"]);
+      expect(ids("table")).toEqual([]);
+      expect(page.getElements("body")).toEqual([page.body]);
+    });
+
+    it("lists only what an element contains", () => {
+      expect(page.getElement("ul", { id: "tasks" }).getElements("li")).toHaveLength(2);
+      expect(page.getElement("form", { id: "form" }).getElements("li")).toEqual([]);
+    });
+
+    it("finds the nearest parent of a kind", () => {
+      const [bold] = page.getElements("b");
+      expect(bold.closest("b")).toBe(bold);
+      expect(bold.closest("li")).toBe(page.getElement("li", { id: "two" }));
+      expect(bold.closest("body")).toBe(page.body);
+      expect(bold.closest("form")).toBeUndefined();
+    });
+  });
+
+  describe("reading and changing elements", () => {
+    it("reads and replaces the text", () => {
+      const tasks = page.getElement("ul", { id: "tasks" });
+      const one = page.getElement("li", { id: "one" });
+      expect(tasks.textContent).toBe("All:OneTwo bold");
+      tasks.textContent = "None";
+      expect(tasks.textContent).toBe("None");
+      expect(tasks.getElements("li")).toEqual([]);
+      expect(one.closest("ul")).toBeUndefined();
+      tasks.textContent = "";
+      expect(tasks.textContent).toBe("");
+    });
+
+    it("changes the id", () => {
+      const save = page.getElement("button", { id: "save" });
+      save.id = "send";
+      expect(page.getElement("button", { id: "send" })).toBe(save);
+      expect(() => page.getElement("button", { id: "save" })).toThrow(/^The page has no button/);
+      expect(page.getElements("b")[0].id).toBe("");
+    });
+
+    it("reads and changes attributes, whatever the case of their name", () => {
+      const help = page.getElement("a", { id: "help" });
+      expect(help.getAttribute("HREF")).toBe("/help");
+      expect(help.getAttribute("title")).toBeUndefined();
+      help.setAttribute("Title", "Help me");
+      expect(help.getAttribute("title")).toBe("Help me");
+      help.removeAttribute("TITLE");
+      expect(help.getAttribute("title")).toBeUndefined();
+    });
+
+    it("keeps the kind of an input", () => {
+      const name = page.getElement("input", { id: "name" });
+      const done = page.getElement("checkbox", { id: "done" });
+      name.setAttribute("type", "email");
+      expect(name.getAttribute("type")).toBe("email");
+      name.removeAttribute("type");
+      done.setAttribute("TYPE", "CheckBox");
+      const error = new TypeError("The type of this checkbox can't change: create another element");
+      expect(() => done.setAttribute("Type", "text")).toThrow(error);
+      expect(() => done.removeAttribute("type")).toThrow(error);
+      expect(() => name.setAttribute("type", "radio")).toThrow(TypeError);
+      page.getElement("button", { id: "save" }).setAttribute("type", "radio");
+      expect(page.getElement("checkbox", { id: "done" })).toBe(done);
+    });
+
+    it("reads and changes classes", () => {
+      const { classList } = page.getElement("h1", { id: "title" });
+      expect(classList.contains("blue")).toBe(true);
+      expect(classList.contains("")).toBe(false);
+      classList.add("new", "big");
+      classList.remove("blue", "none");
+      const title = page.getElement("h1", { id: "title" });
+      expect(title.getAttribute("class")).toBe("big new");
+      expect(classList.toggle("new")).toBe(false);
+      expect(classList.toggle("new")).toBe(true);
+      expect(classList.toggle("new", true)).toBe(true);
+      expect(classList.toggle("other", false)).toBe(false);
+      expect(title.getAttribute("class")).toBe("big new");
+      classList.remove("big", "new");
+      expect(title.getAttribute("class")).toBe("");
+    });
+
+    it("doesn't add an empty class attribute, and refuses a class with a space", () => {
+      const save = page.getElement("button", { id: "save" });
+      save.classList.remove("none");
+      expect(save.getAttribute("class")).toBeUndefined();
+      expect(() => save.classList.add("ok", "a b")).toThrow(
+        new TypeError('A class must be a string without spaces, not "a b"'),
+      );
+      expect(() => save.classList.toggle("")).toThrow(TypeError);
+      expect(() => save.classList.add(1 as never)).toThrow(TypeError);
+      expect(save.getAttribute("class")).toBeUndefined();
+      save.classList.add("ok");
+      expect(save.getAttribute("class")).toBe("ok");
+    });
+
+    it("disables and enables", () => {
+      const name = page.getElement("input", { id: "name" });
+      const save = page.getElement("button", { id: "save" });
+      expect([name.disabled, save.disabled]).toEqual([true, false]);
+      name.disabled = false;
+      save.disabled = true;
+      expect([name.disabled, save.disabled]).toEqual([false, true]);
+      expect(save.getAttribute("disabled")).toBe("");
+    });
+
+    it("reads and changes the value of fields", () => {
+      const name = page.getElement("input", { id: "name" });
+      const notes = page.getElement("textarea", { id: "notes" });
+      expect([name.value, notes.value]).toEqual(["Ada", "a\nb"]);
+      name.setAttribute("value", "Bob");
+      notes.textContent = "c";
+      expect([name.value, notes.value]).toEqual(["Bob", "c"]);
+      name.value = "x\r\ny";
+      notes.value = "x\r\ny\rz";
+      expect([name.value, notes.value]).toEqual(["xy", "x\ny\nz"]);
+      name.setAttribute("value", "ignored");
+      notes.textContent = "ignored";
+      expect([name.value, notes.value]).toEqual(["xy", "x\ny\nz"]);
+      expect(page.createElement("input").value).toBe("");
+    });
+
+    it("chooses an option", () => {
+      const country = page.getElement("select", { id: "country" });
+      const belgium = page.getElement("option", { id: "be" });
+      expect(country.value).toBe("FR");
+      expect(belgium.value).toBe("Belgium");
+      country.value = "Belgium";
+      expect(country.value).toBe("Belgium");
+      belgium.value = "BE";
+      expect(country.value).toBe("BE");
+      belgium.remove();
+      expect(country.value).toBe("FR");
+      country.value = "none";
+      expect(country.value).toBe("");
+      expect(page.createElement("select").value).toBe("");
+    });
+
+    it("has the first option that isn't disabled, or the last selected one", () => {
+      const list = page.createElement("select");
+      for (const value of ["a", "b", "c", "d"]) {
+        const option = page.createElement("option");
+        option.value = value;
+        option.disabled = value === "a";
+        if (value === "c" || value === "d") option.setAttribute("title", value);
+        list.append(option);
+      }
+      expect(list.value).toBe("b");
+      const other = page.createElement("select");
+      for (const value of ["a", "b", "c"]) {
+        const option = page.createElement("option");
+        option.value = value;
+        if (value !== "a") option.setAttribute("selected", "");
+        other.append(option);
+      }
+      expect(other.value).toBe("c");
+    });
+
+    it("has the options of its groups, with the spaces of their text collapsed", () => {
+      const list = page.createElement("select");
+      const group = page.createElement("optgroup");
+      const option = page.createElement("option");
+      option.textContent = " New\n  York ";
+      group.append(option);
+      list.append(group);
+      expect(list.value).toBe("New York");
+    });
+
+    it("checks a checkbox and one radio button of each group", () => {
+      const done = page.getElement("checkbox", { id: "done" });
+      const red = page.getElement("radio", { id: "red" });
+      const blue = page.getElement("radio", { id: "blue" });
+      expect([done.checked, red.checked, blue.checked]).toEqual([true, true, false]);
+      expect([red.value, blue.value]).toEqual(["r", "on"]);
+      done.checked = false;
+      blue.checked = true;
+      blue.value = "b";
+      expect([done.checked, red.checked, blue.checked]).toEqual([false, false, true]);
+      expect(blue.value).toBe("b");
+    });
+
+    it("only unchecks the radio buttons of the same name", () => {
+      const form = page.getElement("form", { id: "form" });
+      const red = page.getElement("radio", { id: "red" });
+      const blue = page.getElement("radio", { id: "blue" });
+      const box = page.createElement("checkbox");
+      const [first, second] = [0, 1].map(() => page.createElement("radio"));
+      box.setAttribute("name", "color");
+      form.append(box, first, second);
+      blue.checked = false;
+      for (const field of [box, first, second]) field.checked = true;
+      expect([red, box, first, second].map(({ checked }) => checked)).toEqual(Array(4).fill(true));
+      blue.checked = true;
+      expect([red.checked, box.checked]).toEqual([false, true]);
+    });
+
+    it("follows the attribute of a checkbox that nothing changed", () => {
+      const box = page.createElement("checkbox");
+      box.setAttribute("checked", "");
+      page.body.append(box);
+      expect(box.checked).toBe(true);
+      box.removeAttribute("checked");
+      expect(box.checked).toBe(false);
+    });
+
+    it("unchecks the radio buttons of the group that a checked one joins", () => {
+      const red = page.getElement("radio", { id: "red" });
+      const [outside, green, alone] = [0, 1, 2].map(() => page.createElement("radio"));
+      for (const radio of [outside, green]) radio.setAttribute("name", "color");
+      for (const radio of [outside, green, alone]) radio.checked = true;
+      const box = page.createElement("div");
+      page.body.append(outside);
+      page.getElement("form", { id: "form" }).append(alone);
+      expect(red.checked).toBe(true);
+      box.append(green);
+      page.getElement("form", { id: "form" }).append(box);
+      expect([red, outside, green, alone].map(({ checked }) => checked)).toEqual([
+        false,
+        true,
+        true,
+        true,
+      ]);
+    });
+
+    it("refuses what is not a string", () => {
+      const name = page.getElement("input", { id: "name" });
+      const red = page.getElement("radio", { id: "red" });
+      const wrong = 1 as never;
+      const attribute = "The name of an attribute must be a string that isn't empty, not";
+      const attempts: [string, () => void][] = [
+        ["The id must be a string, not 1", () => (name.id = wrong)],
+        ["The text must be a string, not 1", () => (name.textContent = wrong)],
+        ["The value must be a string, not 1", () => (name.value = wrong)],
+        ["The value must be a string, not 1", () => (red.value = wrong)],
+        [
+          "The value of an attribute must be a string, not 1",
+          () => name.setAttribute("title", wrong),
+        ],
+        [`${attribute} ""`, () => name.setAttribute("", "")],
+        [`${attribute} 1`, () => name.getAttribute(wrong)],
+        [`${attribute} 1`, () => name.removeAttribute(wrong)],
+      ];
+      for (const [message, attempt] of attempts) expect(attempt).toThrow(new TypeError(message));
+    });
+
+    it("shows its kind but not the whole page when it is printed", () => {
+      const keys = Object.keys(page.getElement("button", { id: "save" }));
+      expect(keys).toContain("kind");
+      expect(keys).not.toContain("dom");
+    });
+  });
+
+  describe("adding and removing elements", () => {
+    it("creates each kind", () => {
+      expect(page.createElement("li").kind).toBe("li");
+      const checkbox = page.createElement("checkbox");
+      expect([checkbox.kind, checkbox.getAttribute("type")]).toEqual(["checkbox", "checkbox"]);
+      expect(page.createElement("radio").getAttribute("type")).toBe("radio");
+      expect(page.createElement("input").getAttribute("type")).toBeUndefined();
+      expect(() => page.createElement("body" as "li")).toThrow(
+        new TypeError("A page has only one body"),
+      );
+      expect(() => page.createElement("script" as "li")).toThrow(TypeError);
+    });
+
+    it("appends, moves and removes", () => {
+      const tasks = page.getElement("ul", { id: "tasks" });
+      const [one, two] = tasks.getElements("li");
+      const three = page.createElement("li");
+      three.textContent = "Three";
+      expect(three.closest("ul")).toBeUndefined();
+      tasks.append(three, one);
+      expect(tasks.getElements("li")).toEqual([two, three, one]);
+      expect(tasks.textContent).toBe("All:Two boldThreeOne");
+      three.remove();
+      three.remove();
+      expect(tasks.getElements("li")).toEqual([two, one]);
+      page.body.append(three);
+      expect(three.closest("body")).toBe(page.body);
+    });
+
+    it("refuses what can't be moved, without moving the others", () => {
+      const tasks = page.getElement("ul", { id: "tasks" });
+      const [one] = tasks.getElements("li");
+      const three = page.createElement("li");
+      const itself = new TypeError("An element can't contain itself");
+      expect(() => one.append(three, tasks)).toThrow(itself);
+      expect(() => one.append(one)).toThrow(itself);
+      expect(() => one.append(page.body)).toThrow("The body can't be moved or removed");
+      expect(() => page.body.remove()).toThrow("The body can't be moved or removed");
+      const foreign = createDeterministic().asManual().create().createElement("li");
+      for (const wrong of [foreign, "text", null, {}]) {
+        expect(() => one.append(wrong as never)).toThrow(
+          "append() takes elements of this page, from createElement() for new ones",
+        );
+      }
+      expect(three.closest("ul")).toBeUndefined();
+      expect(one.closest("ul")).toBe(tasks);
+    });
+  });
+
+  describe("the focus", () => {
+    it("goes from one element to the other", () => {
+      const log: string[] = [];
+      const notes = page.getElement("textarea", { id: "notes" });
+      const help = page.getElement("a", { id: "help" });
+      const save = page.getElement("button", { id: "save" });
+      recordFocus(log, notes, help, save);
+      notes.focus();
+      notes.focus();
+      help.focus();
+      save.blur();
+      expect(log).toEqual(["focus:notes", "blur:notes", "focus:help"]);
+      help.blur();
+      help.blur();
+      expect(log).toEqual(["focus:notes", "blur:notes", "focus:help", "blur:help"]);
+    });
+
+    it("doesn't go to what can't have it", () => {
+      const log: string[] = [];
+      const name = page.getElement("input", { id: "name" });
+      const title = page.getElement("h1", { id: "title" });
+      const detached = page.createElement("input");
+      const plainLink = page.createElement("a");
+      page.body.append(plainLink);
+      recordFocus(log, name, title, detached, plainLink);
+      for (const element of [name, title, detached, plainLink]) element.focus();
+      expect(log).toEqual([]);
+      title.setAttribute("tabindex", "-1");
+      title.focus();
+      expect(log).toEqual(["focus:title"]);
+      name.focus();
+      expect(log).toEqual(["focus:title"]);
+    });
+
+    it("goes to a link, but not to another element with an address", () => {
+      const log: string[] = [];
+      const link = page.createElement("a");
+      const title = page.getElement("h1", { id: "title" });
+      page.body.append(link);
+      recordFocus(log, link, title);
+      link.id = "link";
+      for (const element of [title, link]) {
+        element.setAttribute("href", "/");
+        element.focus();
+      }
+      expect(log).toEqual(["focus:link"]);
+    });
+
+    it("goes where a listener sends it", () => {
+      const log: string[] = [];
+      const notes = page.getElement("textarea", { id: "notes" });
+      const help = page.getElement("a", { id: "help" });
+      const save = page.getElement("button", { id: "save" });
+      notes.focus();
+      recordFocus(log, notes, help, save);
+      notes.onBlur(() => save.focus());
+      help.focus();
+      expect(log).toEqual(["blur:notes", "focus:save"]);
+    });
+  });
+
+  describe("listeners", () => {
+    it("are called until they are disposed of", () => {
+      const save = page.getElement("button", { id: "save" });
+      const handler = vi.fn();
+      const first = save.onFocus(handler);
+      const second = save.onFocus(handler);
+      save.focus();
+      expect(handler).toHaveBeenCalledTimes(2);
+      first.dispose();
+      first.dispose();
+      save.blur();
+      save.focus();
+      expect(handler).toHaveBeenCalledTimes(3);
+      second[Symbol.dispose]();
+      save.blur();
+      save.focus();
+      expect(handler).toHaveBeenCalledTimes(3);
+    });
+
+    it("must be functions, with a valid shortcut", () => {
+      const error = new TypeError("The handler must be a function, not undefined");
+      expect(() => page.onClick(undefined as never)).toThrow(error);
+      expect(() => page.onKeyDown("Enter", undefined as never)).toThrow(error);
+      for (const wrong of ["Contol+S", "Shift+Control+S", "Control+", "s", "F13", "", "S ", 1]) {
+        expect(() => page.onKeyDown(wrong as "Enter", () => {})).toThrow(
+          /^A shortcut must be a key after its modifiers, in this order/,
+        );
+      }
+    });
+  });
+});

@@ -1,5 +1,7 @@
 # @solidora/web-page
 
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/solidora/web-page-ts?utm_source=badge)
+
 ## Solid web pages. Own DOM. Better tests.
 
 <p align="center">
@@ -11,10 +13,18 @@
   </a>
 </p>
 
+Injectable web pages for TypeScript and JavaScript: find and change elements, and react to clicks, typing and shortcuts.  
+Swap in deterministic providers when tests need a user who clicks and types, without a browser.  
+It is a small part of the DOM, with the DOM's own names, not a copy of it.
+
+**`@solidora/web-page` is still in a PRE-MAJOR version and subject to BREAKING CHANGES!**
+
+See [packages/core](./packages/core) for the API and details.
+
 ## Compatibility
 
 [See compatibility](https://solidora.github.io/typescript/#compatibility)
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](https://github.com/solidora/web-page-ts/blob/main/LICENSE)
