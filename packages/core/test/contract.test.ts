@@ -178,6 +178,7 @@ describe.each(modes)("%s page", (_, create) => {
       "ul#tasks li#two",
       "ul#tasks > li#two",
       "li#two[title]",
+      "li#two:not(.y)",
       "li#one, li#two",
     ])("refuses %j for one element", (selector) => {
       expect(() => page.getElement(selector as "li#two")).toThrow(
@@ -263,6 +264,20 @@ describe.each(modes)("%s page", (_, create) => {
       },
     );
 
+    it("lists what doesn't have a class or an attribute", () => {
+      expect(idsOf(page.getElements("li:not(.x)"))).toEqual(["one"]);
+      expect(idsOf(page.getElements("li:not(.y)"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getElements("li.x:not(.y):not([title])"))).toEqual(["two"]);
+      expect(page.getElements("li:not(.y):not(.x):not([id])")).toEqual([]);
+      expect(page.getElements("li:not(.x):not([id])")).toEqual([]);
+      expect(idsOf(page.getElements('li[id]:not([id="two"])'))).toEqual(["one"]);
+      expect(idsOf(page.getElements('li:not([id^="o"])'))).toEqual(["two"]);
+      expect(idsOf(page.getElements('li:not([title=")"])'))).toEqual(["one", "two"]);
+      expect(page.getElements("ul:not(.x) > li")).toHaveLength(2);
+      expect(page.getElements("ul:not([id]) > li")).toEqual([]);
+      expect(idsOf(page.getElements("h1:not(.big), li:not(.x)"))).toEqual(["one"]);
+    });
+
     it("lists what several selectors find, once and in page order", () => {
       expect(idsOf(page.getElements("li, h1, textarea"))).toEqual(["title", "notes", "one", "two"]);
       expect(idsOf(page.getElements("li#two, li#one, li.x"))).toEqual(["one", "two"]);
@@ -343,6 +358,22 @@ describe.each(modes)("%s page", (_, create) => {
       "li + li",
       "li ~ li",
       "li:hover",
+      ":not(.x)",
+      "li:not()",
+      "li:not(x)",
+      "li:not(.x",
+      "li:not(.x.y)",
+      "li:not(.x, .y)",
+      "li:not( .x )",
+      "li:not(#two)",
+      "li:not(b)",
+      "li:not(:not(.x))",
+      "li:not([id][title])",
+      "li:not(.x).y",
+      "li:not(.x)[id]",
+      "li:is(.x)",
+      "li:has(b)",
+      "li:NOT(.x)",
       "[id]",
       "li[]",
       "li[id",

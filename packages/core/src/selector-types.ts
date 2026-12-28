@@ -31,7 +31,7 @@ type WithoutValues<S extends string> = S extends `${infer Before}="${infer Value
   : S;
 
 /** What comes before the id, the classes and the attributes of a part. */
-type KindNameOf<S extends string> = S extends `${infer Name}[${string}`
+type KindNameOf<S extends string> = S extends `${infer Name}${":" | "["}${string}`
   ? KindNameOf<Name>
   : S extends `${infer Name}#${string}`
     ? KindNameOf<Name>
@@ -68,15 +68,38 @@ type AreAttributes<S extends string> = S extends `${infer First}][${infer Others
     ? IsAttribute<Only>
     : false;
 
-type IsPart<S extends string> = S extends `${infer Start}[${infer Attributes}`
+/** Whether `S` is what `:not()` takes: `".done"` or `"[required]"`. */
+type IsExcludable<S extends string> = S extends `.${infer Class}`
+  ? IsName<Class>
+  : S extends `[${infer Attribute}]`
+    ? IsAttribute<Attribute>
+    : false;
+
+/** Whether `S` is what may follow the first `:not(`: `".done)"`, `".done):not([required])"`... */
+type AreExclusions<S extends string> = S extends `${infer First}):not(${infer Others}`
+  ? IsExcludable<First> extends true
+    ? AreExclusions<Others>
+    : false
+  : S extends `${infer Only})`
+    ? IsExcludable<Only>
+    : false;
+
+/** Whether `S` is a kind, and an id, classes and attributes if needed. */
+type IsPlainPart<S extends string> = S extends `${infer Start}[${infer Attributes}`
   ? AreAttributes<Attributes> extends true
-    ? IsPart<Start>
+    ? IsPlainPart<Start>
     : false
   : KindNameOf<S> extends infer Kind extends ElementKind
     ? S extends `${Kind}${infer Details}`
       ? AreDetails<Details>
       : false
     : false;
+
+type IsPart<S extends string> = S extends `${infer Start}:not(${infer Exclusions}`
+  ? AreExclusions<Exclusions> extends true
+    ? IsPlainPart<Start>
+    : false
+  : IsPlainPart<S>;
 
 /** Whether each part of `S` is right. All of them have a kind, so any separator can come next. */
 type AreParts<S extends string> = S extends `${infer First}${", " | " > "}${infer Others}`
@@ -100,7 +123,7 @@ type LastKindsOf<S extends string> = S extends `${infer First}, ${infer Others}`
  * `S` itself when it is one of the CSS selectors that a page knows, e.g. `"ul#tasks > li.done"`.
  * Anything else is an error of TypeScript that shows it.
  *
- * Each part is a kind, then an id, classes and attributes if needed, in this order. A space means
+ * Each part is a kind, then an id, classes, attributes and `:not()` if needed, in this order. A space means
  * "inside", `" > "` "directly inside", and `", "` separates several selectors.
  */
 export type ElementSelector<S extends string> =

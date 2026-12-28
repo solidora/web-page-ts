@@ -78,6 +78,12 @@ test("the last part of a selector gives the type of an element", () => {
     expectTypeOf(page.getElements(`form[a*="${id}"] > input`)).toEqualTypeOf<
       readonly IInputElement[]
     >();
+    expectTypeOf(
+      page.getElements('ul:not(.a) > checkbox#a.b[c]:not(.d):not([e]):not([f*=") > li"])'),
+    ).toEqualTypeOf<readonly ICheckboxElement[]>();
+    expectTypeOf(page.getElements(`button:not(.a-${id})`)).toEqualTypeOf<
+      readonly IButtonElement[]
+    >();
     expectTypeOf(page.getElements("form > input, ul checkbox.a")).toEqualTypeOf<
       readonly (IInputElement | ICheckboxElement)[]
     >();
@@ -137,6 +143,22 @@ test("a selector with a mistake doesn't compile", () => {
     page.getElements("ul, ");
     // @ts-expect-error: several elements
     page.getElement("ul#a, ul#b");
+    // @ts-expect-error: nothing in :not()
+    page.getElements("li:not()");
+    // @ts-expect-error: a kind in :not()
+    page.getElements("li:not(b)");
+    // @ts-expect-error: two classes in :not()
+    page.getElements("li:not(.a.b)");
+    // @ts-expect-error: a list in :not()
+    page.getElements("li:not(.a, .b)");
+    // @ts-expect-error: a class after :not()
+    page.getElements("li:not(.a).b");
+    // @ts-expect-error: no closing parenthesis
+    page.getElements("li:not(.a");
+    // @ts-expect-error: more than an id
+    page.getElement("li#a:not(.b)");
+    // @ts-expect-error: another pseudo-class
+    page.getElements("li:is(.a)");
     // @ts-expect-error: a pseudo-class
     page.getElements("li:first-child");
     // @ts-expect-error: an attribute before a class

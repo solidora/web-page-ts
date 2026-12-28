@@ -32,6 +32,8 @@ function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): 
     check(both.length === 2 && both[0] === name && both[1] === box, "elements of two selectors");
     const filter = { classNames: ["smoke"], attributes: { title: "a, b", id: true } } as const;
     check(form.getElements("checkbox", filter)[0] === box, "elements of a filter");
+    const rest = form.getElements('input:not(.smoke), checkbox[title^="b"]');
+    check(rest.length === 1 && rest[0] === name, "elements without a class");
     checkThrows(() => page.getElements("form + li" as "li"), TypeError, "wrong selector");
     checkThrows(() => page.getElement("li", { id: "smoke-none" }), Error, "missing element");
     checkThrows(() => page.getElement("li", { id: "smoke-name" }), Error, "wrong kind");
