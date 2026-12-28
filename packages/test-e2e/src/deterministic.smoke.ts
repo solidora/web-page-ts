@@ -59,5 +59,7 @@ export const done: Promise<void> = scenario({
     tasks.getElements("li")[0]?.user.click();
     check(tasks.textContent === "Call Ada", `tasks: got ${tasks.textContent}`);
     checkThrows(() => page.getElement("ul", { id: "name" }), Error, "wrong kind");
+    check(page.getElement("ul#tasks") === tasks, "same element, by selector");
+    checkThrows(() => page.getElements("form, li" as "li"), TypeError, "wrong selector");
   },
 });

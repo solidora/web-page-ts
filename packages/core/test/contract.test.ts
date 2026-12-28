@@ -140,6 +140,164 @@ describe.each(modes)("%s page", (_, create) => {
     });
   });
 
+  describe("finding elements with a selector", () => {
+    const idsOf = (elements: readonly { readonly id: string }[]): string[] =>
+      elements.map(({ id }) => id);
+
+    /** `<div class="a"><div class="b"><p id="deep" class="c d"></p></div></div>`, on the page. */
+    const appendNested = (): void => {
+      const [outer, inner, deep] = [
+        page.createElement("div"),
+        page.createElement("div"),
+        page.createElement("p"),
+      ];
+      outer.classList.add("a");
+      inner.classList.add("b");
+      deep.classList.add("c", "d");
+      deep.id = "deep";
+      inner.append(deep);
+      outer.append(inner);
+      page.body.append(outer);
+    };
+
+    it("finds one element by its kind and its id", () => {
+      expect(page.getElement("button#save")).toBe(page.getElement("button", { id: "save" }));
+      expect(page.getElement("checkbox#done").checked).toBe(true);
+      expect(() => page.getElement("button#nope")).toThrow(
+        'The page has no button with the id "nope"',
+      );
+      expect(() => page.getElement("input#done")).toThrow(
+        'The element "done" is of the kind "checkbox", not "input"',
+      );
+    });
+
+    it.each(["button", "li.x", "li#two.x", "ul#tasks li#two", "ul#tasks > li#two"])(
+      "refuses %j for one element",
+      (selector) => {
+        expect(() => page.getElement(selector as "li#two")).toThrow(
+          new TypeError(
+            `getElement() takes one kind and one id, e.g. "input#name", not "${selector}"`,
+          ),
+        );
+      },
+    );
+
+    it("lists by id and by classes", () => {
+      expect(idsOf(page.getElements("li#two"))).toEqual(["two"]);
+      expect(idsOf(page.getElements("li.x"))).toEqual(["two"]);
+      expect(idsOf(page.getElements("li#two.x"))).toEqual(["two"]);
+      expect(page.getElements("li#one.x")).toEqual([]);
+      expect(page.getElements("ul#two")).toEqual([]);
+      expect(idsOf(page.getElements("h1.blue.big"))).toEqual(["title"]);
+      expect(page.getElements("h1.blue.small")).toEqual([]);
+    });
+
+    it("follows the classes and the ids", () => {
+      const one = page.getElement("li#one");
+      one.classList.add("x");
+      expect(idsOf(page.getElements("li.x"))).toEqual(["one", "two"]);
+      one.id = "first";
+      expect(page.getElement("li#first")).toBe(one);
+      one.classList.remove("x");
+      expect(idsOf(page.getElements("li.x"))).toEqual(["two"]);
+    });
+
+    it("lists what is inside, or directly inside", () => {
+      expect(page.getElements("ul#tasks b")).toHaveLength(1);
+      expect(page.getElements("ul#tasks > b")).toEqual([]);
+      expect(page.getElements("ul#tasks > li.x > b")).toHaveLength(1);
+      expect(page.getElements("form b")).toEqual([]);
+      expect(idsOf(page.getElements("body > ul li"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getElements("form > radio"))).toEqual(["red", "blue"]);
+      expect(page.getElements("li li")).toEqual([]);
+    });
+
+    it("tries every parent", () => {
+      appendNested();
+      expect(idsOf(page.getElements("div.a p.c"))).toEqual(["deep"]);
+      expect(idsOf(page.getElements("div.a > div p.d.c"))).toEqual(["deep"]);
+      expect(idsOf(page.getElements("div div > p"))).toEqual(["deep"]);
+      expect(page.getElements("div.a > p")).toEqual([]);
+      expect(page.getElements("div.b div p")).toEqual([]);
+      expect(page.getElements("div div div p")).toEqual([]);
+    });
+
+    it("lists only what an element contains, whose parents count too", () => {
+      const tasks = page.getElement("ul#tasks");
+      expect(idsOf(tasks.getElements("li.x"))).toEqual(["two"]);
+      expect(idsOf(tasks.getElements("body > ul > li"))).toEqual(["one", "two"]);
+      expect(tasks.getElements("ul#tasks")).toEqual([]);
+      expect(page.getElement("form#form").getElements("li.x")).toEqual([]);
+    });
+
+    it.each(["é", "a_b", "-a", "--a", "_", "a-1", "日本"])("accepts the name %j", (name) => {
+      const div = page.createElement("div");
+      div.id = name;
+      div.classList.add(name);
+      page.body.append(div);
+      expect(page.getElement(`div#${name}`)).toBe(div);
+      expect(page.getElements(`div.${name}`)).toEqual([div]);
+      expect(page.getElements(`div#${name}.${name}`)).toEqual([div]);
+    });
+
+    it.each([
+      "",
+      " ",
+      "*",
+      "#one",
+      ".x",
+      "LI",
+      "li#",
+      "li.",
+      "li..x",
+      "li#one#two",
+      "li.x#two",
+      "li#1",
+      "li.-1",
+      "li.-",
+      "li#-.x",
+      "li.- b",
+      "li ",
+      " li",
+      "ul  li",
+      "ul\tli",
+      "ul>li",
+      "ul > > li",
+      "ul >",
+      "> li",
+      "li,b",
+      "li, b",
+      "li + li",
+      "li ~ li",
+      "li:hover",
+      "li[id]",
+      "li#a/b",
+      "li#a\u0001",
+      "li#a\u007f",
+      "li#a@b",
+      "li#a\\.b",
+      "li#a`b",
+      "li#a{b",
+      "li\n",
+      undefined,
+      1,
+    ])("refuses the selector %j", (selector) => {
+      const value = typeof selector === "string" ? JSON.stringify(selector) : String(selector);
+      const error = new TypeError(
+        `A selector must be made of kinds, ids and classes, e.g. "ul#tasks > li.done", not ${value}`,
+      );
+      expect(() => page.getElements(selector as "li")).toThrow(error);
+      expect(() => page.getElement(selector as "li#one")).toThrow(error);
+    });
+
+    it("refuses an unknown kind in any part", () => {
+      const error = new TypeError('There is no kind of element "lli"');
+      expect(() => page.getElements("ul lli.x" as "li")).toThrow(error);
+      expect(() => page.getElements("lli > b" as "li")).toThrow(error);
+      expect(() => page.getElement("lli#one" as "li#one")).toThrow(error);
+    });
+  });
+
   describe("reading and changing elements", () => {
     it("reads and replaces the text", () => {
       const tasks = page.getElement("ul", { id: "tasks" });

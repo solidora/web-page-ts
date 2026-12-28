@@ -2,16 +2,14 @@ import { createClassList } from "./class-list.ts";
 import type { IDomCheckableElement, IDomElement, IDomValueElement } from "./dom.ts";
 import { ElementEventReceiver, type IEventContext } from "./event-receiver.ts";
 import { inputKindOf } from "./kinds.ts";
+import type { ElementSelector, SelectedKind } from "./selector-types.ts";
 import type { AnyElement, ElementKind, IClassList, WebPageElements } from "./types.ts";
 import { assertName, assertString } from "./validation.ts";
 
 /** What an element needs from its page. */
 export interface IElementContext extends IEventContext {
-  /** Every element of this kind inside `root`. */
-  readonly elementsIn: <K extends ElementKind>(
-    root: IDomElement,
-    kind: K,
-  ) => readonly WebPageElements[K][];
+  /** Every element that `selector` finds in `root`. */
+  readonly elementsIn: (root: IDomElement, selector: string) => readonly AnyElement[];
   /** `from` or its nearest parent of this kind. */
   readonly closestTo: <K extends ElementKind>(
     from: IDomElement,
@@ -109,8 +107,12 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
     return this.#context.closestTo(this.dom, kind);
   }
 
-  getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][] {
-    return this.#context.elementsIn(this.dom, kind);
+  getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][];
+  getElements<S extends string>(
+    selector: ElementSelector<S>,
+  ): readonly WebPageElements[SelectedKind<S>][];
+  getElements(selector: string): readonly AnyElement[] {
+    return this.#context.elementsIn(this.dom, selector);
   }
 }
 

@@ -1,4 +1,5 @@
 import type { PlainElementKind } from "./kinds.ts";
+import type { ElementIdSelector, ElementSelector, SelectedKind } from "./selector-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
 
 // ------------------------------------------------------------------ events
@@ -121,7 +122,7 @@ export interface IClassList {
   readonly contains: (name: string) => boolean;
 }
 
-/** Finds every element of a kind. */
+/** Finds every element that is the same in some way. */
 export interface IElementsGetter {
   /**
    * Every element of this kind inside, in page order, or an empty list. The list doesn't change
@@ -129,6 +130,15 @@ export interface IElementsGetter {
    * @throws {TypeError} If `kind` is unknown.
    */
   getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][];
+  /**
+   * Every element inside that a CSS selector finds, in page order, or an empty list, e.g.
+   * `getElements("ul#tasks > li.done")`. As in the DOM, the first parts of the selector can be
+   * outside of this element.
+   * @throws {TypeError} If `selector` is not one that `ElementSelector` accepts.
+   */
+  getElements<S extends string>(
+    selector: ElementSelector<S>,
+  ): readonly WebPageElements[SelectedKind<S>][];
 }
 
 /** An element of the page: the same object each time, so `===` compares two elements. */
@@ -247,12 +257,21 @@ export interface IElementId {
 
 /** Finds one element. */
 export interface IElementGetter {
-  /**
-   * The element with this id, e.g. `getElement("button", { id: "save" })`.
-   * @throws {Error} If it is missing, or of another kind.
-   * @throws {TypeError} If `kind` is unknown, or the id is not a string or is empty.
-   */
-  readonly getElement: <K extends ElementKind>(kind: K, by: IElementId) => WebPageElements[K];
+  readonly getElement: {
+    /**
+     * The element with this id, e.g. `getElement("button", { id: "save" })`.
+     * @throws {Error} If it is missing, or of another kind.
+     * @throws {TypeError} If `kind` is unknown, or the id is not a string or is empty.
+     */
+    <K extends ElementKind>(kind: K, by: IElementId): WebPageElements[K];
+    /**
+     * The element with this kind and id, e.g. `getElement("button#save")`. An id that CSS can't
+     * have as is, such as "a.b" or "1", needs `{ id: "a.b" }`.
+     * @throws {Error} If it is missing, or of another kind.
+     * @throws {TypeError} If `selector` is not one that `ElementIdSelector` accepts.
+     */
+    <S extends string>(selector: ElementIdSelector<S>): WebPageElements[SelectedKind<S>];
+  };
 }
 
 /** Creates elements. */

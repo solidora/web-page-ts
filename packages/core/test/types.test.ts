@@ -51,6 +51,72 @@ test("the kind gives the type of an element", () => {
   });
 });
 
+test("the last part of a selector gives the type of an element", () => {
+  check((page, manual) => {
+    const id = String(Math.random());
+    const isDone = Math.random() > 0.5;
+    expectTypeOf(page.getElement("input#a")).toEqualTypeOf<IInputElement>();
+    expectTypeOf(page.getElement(`button#a-${id}`)).toEqualTypeOf<IButtonElement>();
+    expectTypeOf(page.getElements("checkbox.a")).toEqualTypeOf<readonly ICheckboxElement[]>();
+    expectTypeOf(page.getElements("ul#a.b.c li > button")).toEqualTypeOf<
+      readonly IButtonElement[]
+    >();
+    expectTypeOf(page.getElements(`ul#a-${id} > li.b`)).toEqualTypeOf<readonly IElement<"li">[]>();
+    expectTypeOf(page.body.getElements("ul > li")).toEqualTypeOf<readonly IElement<"li">[]>();
+    expectTypeOf(page.getElements(isDone ? "li.done" : "li")).toEqualTypeOf<
+      readonly IElement<"li">[]
+    >();
+    expectTypeOf(manual.getElement("input#a").user).toEqualTypeOf<ITextFieldUser>();
+    expectTypeOf(manual.getElements("form select.a")[0].user).toEqualTypeOf<ISelectUser>();
+    expectTypeOf(manual.body.getElements("form > input")[0].user).toEqualTypeOf<ITextFieldUser>();
+  });
+});
+
+test("a selector with a mistake doesn't compile", () => {
+  check((page) => {
+    // @ts-expect-error: unknown kind
+    page.getElement("inputt#a");
+    // @ts-expect-error: no id
+    page.getElement("input.a");
+    // @ts-expect-error: more than an id
+    page.getElement("input#a.b");
+    // @ts-expect-error: more than one element
+    page.getElement("form input#a");
+    // @ts-expect-error: the id is empty
+    page.getElement("input#");
+    // @ts-expect-error: an id of CSS doesn't start with a digit
+    page.getElement("input#1");
+    // @ts-expect-error: unknown kind in the first part
+    page.getElements("uul > li");
+    // @ts-expect-error: unknown kind in the last part
+    page.getElements("ul lli.a");
+    // @ts-expect-error: a part without a kind
+    page.getElements("ul .a");
+    // @ts-expect-error: an empty class
+    page.getElements("li.a.");
+    // @ts-expect-error: the id comes first
+    page.getElements("li.a#b");
+    // @ts-expect-error: two spaces
+    page.getElements("ul  li");
+    // @ts-expect-error: no spaces around ">"
+    page.getElements("ul>li");
+    // @ts-expect-error: nothing after ">"
+    page.getElements("ul > ");
+    // @ts-expect-error: a list of selectors
+    page.getElements("ul, li");
+    // @ts-expect-error: a pseudo-class
+    page.getElements("li:first-child");
+    // @ts-expect-error: an attribute
+    page.getElements("li[title]");
+    // @ts-expect-error: any string
+    page.getElements(String(Math.random()));
+    // @ts-expect-error: closest() takes a kind
+    page.body.closest("ul#a");
+    // @ts-expect-error: a list has no value
+    expectTypeOf(page.getElement("ul#a").value);
+  });
+});
+
 test("elements of different kinds are different types", () => {
   expectTypeOf<IInputElement>().not.toExtend<IButtonElement>();
   expectTypeOf<IElement<"ul">>().not.toExtend<IElement<"li">>();

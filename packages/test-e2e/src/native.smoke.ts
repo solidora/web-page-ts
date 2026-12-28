@@ -24,6 +24,10 @@ function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): 
   try {
     check(page.getElement("input", { id: "smoke-name" }) === name, "same element");
     check(form.getElements("checkbox")[0] === box, "elements of a kind");
+    check(page.getElement("input#smoke-name") === name, "same element, by selector");
+    box.classList.add("smoke");
+    check(page.getElements("body > form checkbox.smoke")[0] === box, "elements of a selector");
+    checkThrows(() => page.getElements("form, li" as "li"), TypeError, "wrong selector");
     checkThrows(() => page.getElement("li", { id: "smoke-none" }), Error, "missing element");
     checkThrows(() => page.getElement("li", { id: "smoke-name" }), Error, "wrong kind");
 

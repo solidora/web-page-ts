@@ -33,6 +33,7 @@ Pages are scoped per call site and never leak into unrelated code, making tests 
 
 - **Several modes**: native and manual (your test is the user) - same API for production and tests.
 - **Exact types**: `getElement("input", ...)` has a `value`, `getElement("button", ...)` has none.
+- **Typed selectors**: `getElements("ul#tasks > li.done")` gives list items, and a typo in a kind doesn't compile.
 - **Typed shortcuts**: `"ControlOrMeta+S"` is completed by your editor, and a typo doesn't compile.
 - **A user for your tests**: clicks, typing, shortcuts, drags and choices send the same events as a browser, in the same order.
 - **Only in tests**: the code can't act as the user, as production elements don't have one.
@@ -189,7 +190,9 @@ An element is found by its kind, which gives its type. Kinds are the HTML tag na
 | Method                     | Gives                                                            |
 | -------------------------- | ---------------------------------------------------------------- |
 | `getElement(kind, { id })` | The element. Throws when it is missing                           |
+| `getElement("kind#id")`    | The same, shorter                                                |
 | `getElements(kind)`        | Every element of this kind, in page order: elements also have it |
+| `getElements(selector)`    | Every element that a CSS selector finds                          |
 | `createElement(kind)`      | A new element, which is not on the page until you `append` it    |
 
 `getElement` also throws when the element is of another kind. For an element that may be missing, search the list:
@@ -198,6 +201,29 @@ An element is found by its kind, which gives its type. Kinds are the HTML tag na
 const banner = page.getElements("div").find(({ id }) => id === "banner");
 banner?.remove();
 ```
+
+#### Selectors
+
+TypeScript reads the selector: its last part gives the type of the elements, and a mistake doesn't compile.
+
+```typescript
+page.getElement("input#name").value;
+page.getElement(`li#task-${number}`).remove();
+page.getElements("checkbox.urgent").filter(({ checked }) => checked);
+page.getElements("ul#tasks > li.done").forEach((task) => task.remove());
+```
+
+| Selector          | Finds                                        |
+| ----------------- | -------------------------------------------- |
+| `li`              | A kind: each part starts with one            |
+| `li#first`        | With this id                                 |
+| `li.done.urgent`  | With these classes, which come after the id  |
+| `ul#tasks button` | Inside, at any depth                         |
+| `ul#tasks > li`   | Directly inside, with one space on each side |
+
+The rest of CSS is not there: no `*`, no list with commas, no attributes, no `:first-child`. For an id that CSS can't have as is, such as `"a.b"` or `"1"`, use `{ id: "a.b" }`. As in the DOM, `element.getElements("ul li")` gives what is inside of the element, but its `ul` can be a parent of it.
+
+#### Using an element
 
 An element has the DOM's own names:
 

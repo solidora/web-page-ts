@@ -7,6 +7,7 @@ import type {
   IWebPageProvider,
   WebPageElements,
 } from "./types.ts";
+import type { ElementIdSelector, ElementSelector, SelectedKind } from "./selector-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
 
 /** What came out of an action of the user. */
@@ -99,6 +100,15 @@ export interface IManualElementsGetter {
    * @throws {TypeError} If `kind` is unknown.
    */
   getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
+  /**
+   * Every element inside that a CSS selector finds, in page order, or an empty list, e.g.
+   * `getElements("ul#tasks > li.done")`. As in the DOM, the first parts of the selector can be
+   * outside of this element.
+   * @throws {TypeError} If `selector` is not one that `ElementSelector` accepts.
+   */
+  getElements<S extends string>(
+    selector: ElementSelector<S>,
+  ): readonly ManualElement<SelectedKind<S>>[];
 }
 
 /** An element of a manual page: the same as in production, and what the user does on it. */
@@ -111,8 +121,14 @@ export type ManualElement<K extends ElementKind = ElementKind> = {
 
 /** A page in memory, whose user is the test. */
 export interface IManualWebPageProvider extends IWebPageProvider {
-  readonly getElement: <K extends ElementKind>(kind: K, by: IElementId) => ManualElement<K>;
+  readonly getElement: {
+    <K extends ElementKind>(kind: K, by: IElementId): ManualElement<K>;
+    <S extends string>(selector: ElementIdSelector<S>): ManualElement<SelectedKind<S>>;
+  };
   getElements<K extends ElementKind>(kind: K): readonly ManualElement<K>[];
+  getElements<S extends string>(
+    selector: ElementSelector<S>,
+  ): readonly ManualElement<SelectedKind<S>>[];
   readonly createElement: <K extends CreatableElementKind>(kind: K) => ManualElement<K>;
   readonly body: ManualElement<"body">;
   readonly user: IPageUser;

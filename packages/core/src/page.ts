@@ -1,13 +1,16 @@
+import { ancestryOf } from "./ancestry.ts";
 import type { IDomDocument, IDomElement, IDomEvent } from "./dom.ts";
 import { createElement, type IElementContext } from "./element.ts";
 import { EventReceiver } from "./event-receiver.ts";
-import { isKind, kindOf, tagNameOf } from "./kinds.ts";
+import { kindOf, tagNameOf } from "./kinds.ts";
+import { assertKind, isSelected, readIdSelector, readSelector } from "./selector.ts";
+import type { ElementSelector, SelectedKind } from "./selector-types.ts";
 import type {
   AnyElement,
   CreatableElementKind,
   ElementKind,
   IElement,
-  IElementId,
+  IElementGetter,
   IWebPageProvider,
   WebPageElements,
 } from "./types.ts";
@@ -27,27 +30,19 @@ const origins = new WeakMap<
   { readonly dom: IDomElement; readonly document: IDomDocument }
 >();
 
-function assertKind(kind: unknown): asserts kind is ElementKind {
-  if (!isKind(kind)) throw new TypeError(`There is no kind of element ${describe(kind)}`);
-}
-
-function readId(by: unknown): string {
+function readKindAndId(kind: unknown, by: unknown): readonly [kind: ElementKind, id: string] {
+  assertKind(kind);
   assertObject("What to find", by);
   const { id } = by as { readonly id?: unknown };
   assertName("The id", id);
-  return id;
+  return [kind, id];
 }
 
 const isElement = (node: unknown): node is IDomElement =>
   typeof (node as Partial<IDomElement> | null)?.localName === "string";
 
-/** `from` and its parents, up to the page. */
-function* ancestry(from: IDomElement): Generator<IDomElement, void, undefined> {
-  for (let dom: IDomElement | null = from; dom !== null; dom = dom.parentElement) yield dom;
-}
-
 function assertIsNotIn(child: IDomElement, parent: IDomElement): void {
-  for (const dom of ancestry(parent)) {
+  for (const dom of ancestryOf(parent)) {
     if (dom === child) throw new TypeError("An element can't contain itself");
   }
 }
@@ -87,7 +82,7 @@ class Elements implements IElementContext {
 
   readonly targetOf = (event: IDomEvent): AnyElement => {
     if (isElement(event.target)) {
-      for (const dom of ancestry(event.target)) {
+      for (const dom of ancestryOf(event.target)) {
         const kind = kindOf(dom);
         if (kind !== undefined) return this.of(kind, dom);
       }
@@ -95,13 +90,14 @@ class Elements implements IElementContext {
     return this.body();
   };
 
-  readonly elementsIn = <K extends ElementKind>(
+  readonly elementsIn = (
     root: Pick<IDomElement, "getElementsByTagName">,
-    kind: K,
-  ): readonly WebPageElements[K][] => {
-    assertKind(kind);
+    selector: string,
+  ): readonly AnyElement[] => {
+    const parts = readSelector(selector);
+    const { kind } = parts[parts.length - 1];
     return Array.from(root.getElementsByTagName(tagNameOf(kind)))
-      .filter((dom) => kindOf(dom) === kind)
+      .filter((dom) => isSelected(dom, parts))
       .map((dom) => this.of(kind, dom));
   };
 
@@ -110,7 +106,7 @@ class Elements implements IElementContext {
     kind: K,
   ): WebPageElements[K] | undefined => {
     assertKind(kind);
-    for (const dom of ancestry(from)) if (kindOf(dom) === kind) return this.of(kind, dom);
+    for (const dom of ancestryOf(from)) if (kindOf(dom) === kind) return this.of(kind, dom);
     return undefined;
   };
 
@@ -157,9 +153,8 @@ export class WebPage extends EventReceiver implements IWebPageProvider {
     return this.#elements.body();
   }
 
-  readonly getElement = <K extends ElementKind>(kind: K, by: IElementId): WebPageElements[K] => {
-    assertKind(kind);
-    const id = readId(by);
+  readonly getElement = ((selector: string, by?: unknown): AnyElement => {
+    const [kind, id] = by === undefined ? readIdSelector(selector) : readKindAndId(selector, by);
     const dom = this.#document.getElementById(id);
     if (dom === null) throw new Error(`The page has no ${kind} with the id ${describe(id)}`);
     const found = kindOf(dom);
@@ -171,10 +166,14 @@ export class WebPage extends EventReceiver implements IWebPageProvider {
       throw new Error(`The element ${describe(id)} ${actual}`);
     }
     return this.#elements.of(kind, dom);
-  };
+  }) as IElementGetter["getElement"];
 
-  getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][] {
-    return this.#elements.elementsIn(this.#document, kind);
+  getElements<K extends ElementKind>(kind: K): readonly WebPageElements[K][];
+  getElements<S extends string>(
+    selector: ElementSelector<S>,
+  ): readonly WebPageElements[SelectedKind<S>][];
+  getElements(selector: string): readonly AnyElement[] {
+    return this.#elements.elementsIn(this.#document, selector);
   }
 
   readonly createElement = <K extends CreatableElementKind>(kind: K): WebPageElements[K] => {
