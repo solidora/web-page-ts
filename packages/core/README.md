@@ -23,7 +23,11 @@ ESM and CommonJS, for browsers. The deterministic provider also runs in Node, De
 
 Pages are scoped per call site and never leak into unrelated code, making tests deterministic by design. In a test, the only elements are the ones your test declared, and nothing happens until your test makes the user act. No global patch, no browser to start.
 
-It is a small part of the DOM, with the DOM's own names, not a copy of it. There is no layout, no CSS and no HTML parser: only a real browser can tell whether a button is visible. Components of a framework that uses the DOM by itself, such as React or Vue, still need the tools made for them.
+> [!NOTE]
+> @solidora/web-page is a **work in progress**!
+> In its current state, it is only a small part of the DOM, with the DOM's own names, not a copy of it.
+> There is no layout, no CSS, and no HTML parser: only a real browser can tell whether a button is visible.
+> Components of a framework that uses the DOM by itself, such as React or Vue, still need the tools made for them.
 
 ## Features
 
