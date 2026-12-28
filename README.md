@@ -1,6 +1,6 @@
-# @solidora
+# @solidora/web-page
 
-## Solid core. Own state. Better tests.
+## Solid web pages. Own DOM. Better tests.
 
 <p align="center">
   <a href="https://solidora.github.io">
