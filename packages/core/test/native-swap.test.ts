@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createWebPageProvider, type IPreparedSwap, type IWebPageProvider } from "../src/index.ts";
 import type { AnyElement } from "../src/types.ts";
-import { record, recordFocus } from "./helpers.ts";
+import { record } from "./record.ts";
+import { recordFocus } from "./record-focus.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
 
 // What only a browser's page has. The same steps were run with real input and layout in Chrome 137

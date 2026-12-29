@@ -1,6 +1,5 @@
+import type { IDomDocument, IDomElement, IDomValueElement } from "./dom.ts";
 import { tagNameOf } from "./kinds.ts";
-import type { MemoryDocument } from "./memory-document.ts";
-import type { MemoryElement } from "./memory-element.ts";
 import { type KindAndType, readNewKind } from "./selector.ts";
 import type { CreatableElementKind, ElementKind, SelectableElements, TypedInput } from "./types.ts";
 import {
@@ -190,16 +189,16 @@ export function readElements(
 }
 
 /** @throws {TypeError} If a list has no option for its declared value. */
-function setValue(element: MemoryElement, value: string): void {
+function setValue(kind: ElementKind, element: IDomValueElement, value: string): void {
   // As HTML writes it: the code can change the value, and still read the attribute.
-  if (element.kind === "input") element.setAttribute("value", value);
+  if (kind === "input") element.setAttribute("value", value);
   else element.value = value;
-  if (element.kind === "select" && element.value !== value) {
+  if (kind === "select" && element.value !== value) {
     throw new TypeError(`This select has no option ${describe(value)}`);
   }
 }
 
-function assertIsNewId(document: MemoryDocument, id: string | undefined): void {
+function assertIsNewId(document: IDomDocument, id: string | undefined): void {
   if (id !== undefined && document.getElementById(id) !== null) {
     throw new TypeError(`Two elements have the id ${describe(id)}`);
   }
@@ -210,8 +209,8 @@ function assertIsNewId(document: MemoryDocument, id: string | undefined): void {
  * @throws {TypeError} If two elements have the same id, or a list has no option for its value.
  */
 export function createInitialElements(
-  document: MemoryDocument,
-  parent: MemoryElement,
+  document: IDomDocument,
+  parent: IDomElement,
   elements: readonly IInitialElement[],
 ): void {
   for (const initial of elements) {
@@ -221,6 +220,8 @@ export function createInitialElements(
     element.textContent = initial.textContent;
     parent.append(element);
     createInitialElements(document, element, initial.elements);
-    if (initial.value !== undefined) setValue(element, initial.value);
+    if (initial.value !== undefined) {
+      setValue(initial.kind, element as IDomValueElement, initial.value);
+    }
   }
 }

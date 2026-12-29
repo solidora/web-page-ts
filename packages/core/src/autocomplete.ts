@@ -1,4 +1,4 @@
-import type { IAttributeType } from "./attribute-types.ts";
+import type { IAttributeType } from "./attribute-type.ts";
 
 /** What a browser can fill a field with. */
 const FIELDS = [

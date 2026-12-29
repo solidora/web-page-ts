@@ -1,17 +1,11 @@
 import { ARIA_ATTRIBUTES } from "./aria.ts";
-import {
-  choice,
-  choiceOr,
-  FLAG,
-  type IAttributeType,
-  optionalFlag,
-  STEP,
-  TEXT,
-} from "./attribute-types.ts";
+import type { IAttributeType } from "./attribute-type.ts";
 import { AUTOCOMPLETE_TYPE } from "./autocomplete.ts";
 import type { IDomElement } from "./dom.ts";
 import { readAttribute, writeAttribute } from "./held-attributes.ts";
-import { INPUT_TYPES, limitOf } from "./input-types.ts";
+import { limitOf, STEP } from "./input-limits.ts";
+import { INPUT_TYPES } from "./input-types.ts";
+import { choice, choiceOr, FLAG, optionalFlag, TEXT } from "./text-types.ts";
 import type { CrossOrigin, ElementKind, IElement, WebPageElements } from "./types.ts";
 import { describe } from "./validation.ts";
 

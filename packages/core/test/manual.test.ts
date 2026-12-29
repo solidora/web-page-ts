@@ -6,7 +6,9 @@ import {
   type IPagePointerEvent,
   type Shortcut,
 } from "../src/deterministic.ts";
-import { countShortcuts, record, recordFocus } from "./helpers.ts";
+import { countShortcuts } from "./shortcuts.ts";
+import { record } from "./record.ts";
+import { recordFocus } from "./record-focus.ts";
 
 const createPage = (
   configure: (body: IInitialElements) => IInitialElements,

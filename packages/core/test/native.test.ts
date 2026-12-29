@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createWebPageProvider, type IWebPageProvider, type Shortcut } from "../src/index.ts";
-import { countShortcuts } from "./helpers.ts";
+import { countShortcuts } from "./shortcuts.ts";
 import { closeWindow, type ITestWindow, openWindow } from "./jsdom.ts";
 
 const open = (html = ""): { readonly page: IWebPageProvider; readonly window: ITestWindow } => {

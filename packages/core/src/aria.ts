@@ -1,15 +1,7 @@
 import { ARIA_ROLES } from "./aria-roles.ts";
-import {
-  ANY_NUMBER,
-  BOOLEAN,
-  choice,
-  flag,
-  type IAttributeType,
-  openFlag,
-  optional,
-  TEXT,
-  WHOLE_NUMBER,
-} from "./attribute-types.ts";
+import type { IAttributeType } from "./attribute-type.ts";
+import { ANY_NUMBER, WHOLE_NUMBER } from "./number-types.ts";
+import { BOOLEAN, choice, flag, openFlag, optional, TEXT } from "./text-types.ts";
 import type { IAriaAttributes } from "./types.ts";
 
 export const ARIA_ATTRIBUTES: {
