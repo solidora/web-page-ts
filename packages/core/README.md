@@ -260,7 +260,7 @@ country.focus(); // also blur, append, remove, closest
 
 A method that finds nothing gives `undefined`, never `null`.
 
-The usual attributes are properties, typed by the kind. One that is missing is an empty text, or `false`:
+The usual attributes are properties, typed by the kind. When missing, a text is empty and a boolean is `false`, unless said otherwise below:
 
 | Kind                 | Properties                                                                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
