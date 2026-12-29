@@ -8,7 +8,7 @@ import {
   type IOptionElement,
   type IWebPageProvider,
 } from "../src/index.ts";
-import { recordFocus } from "./helpers.ts";
+import { recordFocus } from "./record-focus.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
 
 const wordsOf = (text: string): readonly string[] => text.trim().split(/\s+/);

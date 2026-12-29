@@ -1,3 +1,4 @@
+import type { IDomElement } from "./dom.ts";
 import type { MemoryDocument } from "./memory-document.ts";
 import { CONTROL_KINDS, type MemoryElement } from "./memory-element.ts";
 import { type IShortcutKeys, keyValueOf, readShortcut } from "./shortcut.ts";
@@ -129,8 +130,9 @@ export class MemoryUser {
     } satisfies IPageUser);
   }
 
-  /** What to give to the test for `element`. */
-  of(element: MemoryElement): ElementUser {
+  /** What to give to the test for `dom`, an element of the document of this user. */
+  of(dom: IDomElement): ElementUser {
+    const element = dom as MemoryElement;
     const on = <T>(act: () => T): T => {
       this.#pointAt(element);
       return act();

@@ -1,6 +1,5 @@
 import type { IDomCheckableElement } from "./dom.ts";
 import { HTML_NAMESPACE, kindOf } from "./kinds.ts";
-import type { MemoryDocument } from "./memory-document.ts";
 import { MemoryEventTarget } from "./memory-events.ts";
 import type { ElementKind } from "./types.ts";
 
@@ -67,11 +66,19 @@ function isInDisabledGroup(element: MemoryElement): boolean {
   return element.ancestry.some((one) => disables(one, element)) && CONTROL_KINDS.has(element.kind);
 }
 
+/** What an element needs of the document that created it. */
+interface IOwnerDocument {
+  readonly body: MemoryElement;
+  readonly focused: MemoryElement | undefined;
+  createElement(name: string): MemoryElement;
+  moveFocus(element: MemoryElement | undefined): void;
+}
+
 /** An element of the page in memory: what the DOM's does, for the part that ours needs. */
 export class MemoryElement extends MemoryEventTarget implements IDomCheckableElement {
   readonly localName: string;
   readonly namespaceURI: string = HTML_NAMESPACE;
-  readonly #document: MemoryDocument;
+  readonly #document: IOwnerDocument;
   readonly #attributes = new Map<string, string>();
   #parent: MemoryElement | null = null;
   #content: readonly (string | MemoryElement)[] = [];
@@ -88,7 +95,7 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   /** What continues it in the version of the page that replaced it. */
   #successor: MemoryElement | undefined;
 
-  constructor(localName: string, document: MemoryDocument) {
+  constructor(localName: string, document: IOwnerDocument) {
     super();
     this.localName = localName;
     this.#document = document;

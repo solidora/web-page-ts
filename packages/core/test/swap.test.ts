@@ -4,7 +4,8 @@ import {
   type IManualWebPageProvider,
 } from "../src/deterministic.ts";
 import { createWebPageProvider, type IWebPageProvider } from "../src/index.ts";
-import { record, recordFocus } from "./helpers.ts";
+import { record } from "./record.ts";
+import { recordFocus } from "./record-focus.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
 
 const HTML = [

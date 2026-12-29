@@ -1,39 +1,35 @@
 export const describe = (value: unknown): string =>
   typeof value === "string" ? JSON.stringify(value) : String(value);
 
+/** @throws {TypeError} Unless `isValid`: `what` must be `expected`, not `value`. */
+function check(isValid: boolean, what: string, expected: string, value: unknown): void {
+  if (!isValid) throw new TypeError(`${what} must be ${expected}, not ${describe(value)}`);
+}
+
 /** @throws {TypeError} If `value` is not a string, or is empty. */
 export function assertName(what: string, value: unknown): asserts value is string {
-  if (typeof value !== "string" || value === "") {
-    throw new TypeError(`${what} must be a string that isn't empty, not ${describe(value)}`);
-  }
+  check(typeof value === "string" && value !== "", what, "a string that isn't empty", value);
 }
 
 /** @throws {TypeError} If `value` is not a string. */
 export function assertString(what: string, value: unknown): asserts value is string {
-  if (typeof value !== "string") {
-    throw new TypeError(`${what} must be a string, not ${describe(value)}`);
-  }
+  check(typeof value === "string", what, "a string", value);
 }
 
 /** @throws {TypeError} If `value` is not an object. */
 export function assertObject(what: string, value: unknown): asserts value is object {
-  if (typeof value !== "object" || value === null) {
-    throw new TypeError(`${what} must be an object, not ${describe(value)}`);
-  }
+  check(typeof value === "object" && value !== null, what, "an object", value);
 }
 
 /** @throws {TypeError} If `value` is not the name of a class. */
 export function assertClassName(value: unknown): asserts value is string {
-  if (typeof value !== "string" || !/^\S+$/.test(value)) {
-    throw new TypeError(`A class must be a string without spaces, not ${describe(value)}`);
-  }
+  const isValid = typeof value === "string" && /^\S+$/.test(value);
+  check(isValid, "A class", "a string without spaces", value);
 }
 
 /** @throws {TypeError} If `value` is not a function. */
 export function assertFunction(what: string, value: unknown): void {
-  if (typeof value !== "function") {
-    throw new TypeError(`${what} must be a function, not ${describe(value)}`);
-  }
+  check(typeof value === "function", what, "a function", value);
 }
 
 /**

@@ -1,13 +1,4 @@
-/** How a property reads its attribute, and what it can be set to. */
-export interface IAttributeType<T> {
-  /** For the message of an error, after "must be". */
-  readonly expected: string;
-  readonly accepts: (value: unknown) => boolean;
-  /** What a missing attribute is: `null`, as in the DOM. */
-  readonly read: (text: string | null) => T;
-  /** What to write for a value that it accepts, when it isn't its text. `undefined` removes. */
-  readonly write?: (value: unknown) => string | undefined;
-}
+import type { IAttributeType } from "./attribute-type.ts";
 
 const listOf = (values: readonly unknown[]): string =>
   `one of ${values.map((value) => JSON.stringify(value) ?? "undefined").join(", ")}`;
@@ -78,44 +69,6 @@ export const optionalFlag = <T extends string>(
     read: (text) => values[findIn(Object.keys(values), text) ?? "missing"],
     write: textOf,
   };
-};
-
-/** As HTML writes a number: `Number()` also reads "", "0x10", "+5" and "5.". */
-const NUMBER = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i;
-
-const numberOf = (text: string | null): number => {
-  const trimmed = text?.trim() ?? "";
-  return NUMBER.test(trimmed) ? Number(trimmed) : Number.NaN;
-};
-
-const number = (
-  expected: string,
-  isValid: (value: unknown) => boolean,
-): IAttributeType<number | undefined> => ({
-  expected: `${expected} or undefined`,
-  accepts: (value) => value === undefined || isValid(value),
-  read: (text) => {
-    const value = numberOf(text);
-    return isValid(value) ? value : undefined;
-  },
-});
-
-export const ANY_NUMBER: IAttributeType<number | undefined> = number("a number", Number.isFinite);
-export const WHOLE_NUMBER: IAttributeType<number | undefined> = number(
-  "a whole number",
-  Number.isInteger,
-);
-
-const isStep = (value: unknown): boolean => Number.isFinite(value) && (value as number) > 0;
-
-/** What the values of a field are multiples of. */
-export const STEP: IAttributeType<number | "any" | undefined> = {
-  expected: 'a number over 0, "any" or undefined',
-  accepts: (value) => value === undefined || value === "any" || isStep(value),
-  read: (text) => {
-    const value = numberOf(text);
-    return isStep(value) ? value : findIn<"any">(["any"], text);
-  },
 };
 
 export const TEXT: IAttributeType<string> = {
