@@ -368,6 +368,17 @@ describe("the frame of a swap", () => {
     expect(all("section")).toHaveLength(0);
   });
 
+  it("gives nothing of its own to a version prepared before the frame ends", async () => {
+    const page = open('<section id="s" style="color: red"></section>');
+    for (let count = 0; count < 3; count++) {
+      (await prepare(page.getElement("section#s"), () => {})).swap();
+    }
+    await passFrame();
+    expect(all("section")).toHaveLength(1);
+    expect(byId("s").style.cssText).toBe("color: red;");
+    expect(page.getElement("section#s").inert).toBe(false);
+  });
+
   it("ends the other versions of the same element", async () => {
     const page = open('<section id="s"></section>');
     const old = page.getElement("section#s");
