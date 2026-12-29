@@ -30,12 +30,17 @@ export interface IDomElement extends IDomEventTarget {
   readonly localName: string;
   readonly namespaceURI: string | null;
   readonly parentElement: IDomElement | null;
+  /** Whether it is on a page. */
+  readonly isConnected: boolean;
   textContent: string | null;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
   getElementsByTagName(name: string): ArrayLike<IDomElement>;
   append(child: IDomElement): void;
+  replaceWith(other: IDomElement): void;
+  /** A new element with the same attributes, and nothing inside. */
+  cloneNode(): IDomElement;
   remove(): void;
   focus(): void;
   blur(): void;

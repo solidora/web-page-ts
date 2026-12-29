@@ -1,4 +1,5 @@
-import type { IDomDocument } from "./dom.ts";
+import type { INativeDocument } from "./native-dom.ts";
+import { NativeStage } from "./native-stage.ts";
 import { WebPage } from "./page.ts";
 import type { IWebPageProvider } from "./types.ts";
 
@@ -19,7 +20,7 @@ export interface IWebPageProviderBuilder {
 
 /** What the browser gives. */
 interface IBrowserGlobals {
-  readonly document?: IDomDocument;
+  readonly document?: INativeDocument;
   readonly navigator?: { readonly platform?: string };
 }
 
@@ -39,7 +40,10 @@ export function createWebPageProvider(): IWebPageProviderBuilder {
             "There is no page here: the native provider needs a browser. In tests, use @solidora/web-page/deterministic",
           );
         }
-        return new WebPage(document, { isMac: isApple(navigator?.platform) });
+        return new WebPage(document, {
+          isMac: isApple(navigator?.platform),
+          stage: new NativeStage(document),
+        });
       },
     }),
   };

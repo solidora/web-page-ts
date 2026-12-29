@@ -4,7 +4,11 @@ import { createWebPageProvider } from "@solidora/web-page";
 import { check, checkThrows, scenario } from "./scenario.ts";
 
 interface IBrowserGlobals {
-  readonly document?: { getElementById(id: string): { dispatchEvent(event: unknown): boolean } };
+  readonly document?: {
+    readonly activeElement: unknown;
+    getElementById(id: string): { dispatchEvent(event: unknown): boolean };
+  };
+  setTimeout(callback: () => void, delay: number): unknown;
   readonly PointerEvent: new (type: string, init: object) => unknown;
   readonly KeyboardEvent: new (type: string, init: object) => unknown;
 }
@@ -68,6 +72,39 @@ function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): 
   }
 }
 
+async function checkSwap({ document }: IBrowserGlobals): Promise<void> {
+  const page = createWebPageProvider().asNative().create();
+  const tasks = page.createElement("ul");
+  tasks.id = "smoke-tasks";
+  const search = page.createElement("input");
+  search.id = "smoke-search";
+  tasks.append(search);
+  page.body.append(tasks);
+  search.focus();
+  let shown = tasks;
+  try {
+    const prepared = await tasks.prepareSwap((next) => {
+      const other = page.createElement("input");
+      other.id = "smoke-search";
+      next.append(other);
+    });
+    check(page.getElement("ul#smoke-tasks") === tasks, "the old version, until the swap");
+    check(page.getElements("input#smoke-search").length === 1, "only one element with an id");
+    shown = prepared.swap();
+    check(page.getElement("ul#smoke-tasks") === shown && shown !== tasks, "the new version");
+    const isFocused = (): boolean =>
+      document?.activeElement === document?.getElementById("smoke-search");
+    // It moves after the next frame.
+    for (let tries = 0; tries < 100 && !isFocused(); tries++) {
+      await new Promise<void>((resolve) => void browser.setTimeout(resolve, 10));
+    }
+    check(isFocused(), "the focus is kept");
+    checkThrows(() => prepared.swap(), Error, "swapped twice");
+  } finally {
+    shown.remove();
+  }
+}
+
 export const done: Promise<void> = scenario({
   "the page of the browser is used, where there is one": () => {
     if (browser.document === undefined) {
@@ -75,5 +112,8 @@ export const done: Promise<void> = scenario({
     } else {
       checkPage(browser);
     }
+  },
+  "a new version replaces a section of that page": async () => {
+    if (browser.document !== undefined) await checkSwap(browser);
   },
 });

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Swap of a prepared section</title>
+    <style>
+      body {
+        font-family: sans-serif;
+      }
+      td,
+      th {
+        padding: 4px 12px;
+        text-align: right;
+      }
+      .rows > li {
+        padding: 4px;
+        border-bottom: 1px solid #ccc;
+      }
+      .done > span {
+        text-decoration: line-through;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Swap of a prepared section</h1>
+    <label>Rows <input id="rows" type="number" value="1000" min="1" /></label>
+    <button id="run">Run</button>
+    <p id="state"></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Median, in ms</th>
+          <th>Replacing the section</th>
+          <th>Until the frame is ready</th>
+        </tr>
+      </thead>
+      <tbody id="results"></tbody>
+    </table>
+    <section id="section"></section>
+    <p>What follows the section.</p>
+    <script type="module">
+      // Compares swap() with the same change without a preparation. See DEVELOPMENT.md.
+      import { createWebPageProvider } from "../src/index.ts";
+
+      const page = createWebPageProvider().asNative().create();
+      const RUNS = 15;
+
+      const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
+      const median = (all) => all.sort((a, b) => a - b)[all.length >> 1].toFixed(1);
+
+      /** Gives how long `act` takes, and how long until the browser is ready to draw. */
+      const measure = (act) =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            const start = performance.now();
+            act();
+            const acted = performance.now() - start;
+            // Comes after the styles and the layout of this frame.
+            const { port1, port2 } = new MessageChannel();
+            port1.onmessage = () => resolve([acted, performance.now() - start]);
+            port2.postMessage("");
+          });
+        });
+
+      function fill(list, version, count) {
+        for (let index = 0; index < count; index++) {
+          const row = page.createElement("li");
+          row.id = `row-${index}`;
+          if ((index + version) % 3 === 0) row.classList.add("done");
+          const text = page.createElement("span");
+          text.textContent = `Row ${index} of version ${version}`;
+          const remove = page.createElement("button");
+          remove.textContent = "Remove";
+          row.append(text, remove);
+          list.append(row);
+        }
+      }
+
+      const createList = (version, count) => {
+        const list = page.createElement("ul");
+        list.id = "list";
+        list.classList.add("rows");
+        fill(list, version, count);
+        return list;
+      };
+
+      async function replace(current, version, count) {
+        const next = createList(version, count);
+        return () => {
+          current.remove();
+          page.getElement("section#section").append(next);
+        };
+      }
+
+      async function swap(current, version, count) {
+        const prepared = await current.prepareSwap((next) => fill(next, version, count));
+        return () => prepared.swap();
+      }
+
+      async function run(name, prepare, rows, more) {
+        page.getElement("section#section").textContent = "";
+        page.getElement("section#section").append(createList(0, rows));
+        await pause();
+        const times = [];
+        for (let version = 1; version <= RUNS; version++) {
+          const count = rows + (version % 2) * more;
+          const act = await prepare(page.getElement("ul#list"), version, count);
+          await pause();
+          times.push(await measure(act));
+          await pause();
+        }
+        const result = page.createElement("tr");
+        for (const text of [name, ...[0, 1].map((part) => median(times.map((all) => all[part])))]) {
+          const cell = page.createElement("td");
+          cell.textContent = text;
+          result.append(cell);
+        }
+        page.getElement("tbody#results").append(result);
+      }
+
+      page.getElement("button#run").onClick(async () => {
+        const rows = Number(page.getElement("input#rows").value);
+        const state = page.getElement("p#state");
+        page.getElement("tbody#results").textContent = "";
+        page.getElement("button#run").disabled = true;
+        state.textContent = "Running: keep this page visible.";
+        await run("Not prepared", replace, rows, 0);
+        await run("prepareSwap() and swap()", swap, rows, 0);
+        await run("Not prepared, 10 more rows", replace, rows, 10);
+        await run("prepareSwap() and swap(), 10 more rows", swap, rows, 10);
+        state.textContent = "Done.";
+        page.getElement("button#run").disabled = false;
+      });
+    </script>
+  </body>
+</html>

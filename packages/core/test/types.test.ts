@@ -19,6 +19,7 @@ import {
   type InputLimit,
   type InputType,
   type IPointerEventReceiver,
+  type IPreparedSwap,
   type IWebPageProvider,
   type Shortcut,
 } from "../src/index.ts";
@@ -388,6 +389,27 @@ test("only manual elements have a user, with what their kind allows", () => {
     expectTypeOf(page.user);
     // @ts-expect-error: the native page has none either
     expectTypeOf(createWebPageProvider().asNative().create().user);
+  });
+});
+
+test("a new version has the type of the old one", () => {
+  check(() => {
+    const page = createWebPageProvider().asNative().create();
+    const list = page.getElement("ul#list");
+    const preparing = list.prepareSwap((next) => {
+      expectTypeOf(next).toEqualTypeOf(list);
+    });
+    expectTypeOf(preparing).resolves.toEqualTypeOf<IPreparedSwap<typeof list>>();
+    expectTypeOf<IPreparedSwap<typeof list>["swap"]>().returns.toEqualTypeOf(list);
+    void page.getElement("input#age[type='number']").prepareSwap(async (next) => {
+      next.value = "3";
+    });
+    // @ts-expect-error: a list has no value
+    void list.prepareSwap((next) => next.value);
+    const manual = createDeterministic().asManual().create();
+    void manual.getElement("input#name").prepareSwap((next) => next.user.type("a"));
+    const input = manual.getElement("input#name");
+    expectTypeOf(input.prepareSwap(() => {})).resolves.toEqualTypeOf<IPreparedSwap<typeof input>>();
   });
 });
 

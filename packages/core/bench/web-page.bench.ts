@@ -5,7 +5,8 @@ import {
   type IManualWebPageProvider,
 } from "../src/deterministic.ts";
 
-// The manual provider only: with the native one, the browser's own work would dominate.
+// The manual provider only: with the native one, the browser's own work would dominate. See
+// swap.html for the swap of a section in a browser.
 
 /** Operations per benchmark iteration: one takes too little time to measure on its own. */
 const BATCH = 100;
@@ -53,6 +54,20 @@ describe("a manual page", () => {
   test("presses a shortcut 100 times", async ({ bench }) => {
     await bench("presses a shortcut 100 times", () => {
       for (let index = 0; index < BATCH; index++) page.user.press("Control+S");
+    }).run();
+  });
+
+  test("swaps a list of 100 elements", async ({ bench }) => {
+    const other = create();
+    await bench("swaps a list of 100 elements", async () => {
+      const prepared = await other.getElement("ul#list").prepareSwap((next) => {
+        for (let index = 0; index < BATCH; index++) {
+          const item = other.createElement("li");
+          item.id = `item-${index}`;
+          next.append(item);
+        }
+      });
+      prepared.swap();
     }).run();
   });
 

@@ -1,6 +1,7 @@
 import { ancestryOf } from "./ancestry.ts";
 import { readClasses } from "./class-list.ts";
 import type { IDomElement } from "./dom.ts";
+import { readAttribute } from "./held-attributes.ts";
 import { INPUT_TYPES, isInputType } from "./input-types.ts";
 import { isKind, kindOf, tagNameOf } from "./kinds.ts";
 import type { ElementKind, IElementFilter } from "./types.ts";
@@ -175,7 +176,7 @@ function isPartOf(actual: string, operator: string, part: string): boolean {
 }
 
 function hasAttribute(dom: IDomElement, { name, operator, value }: IAttributeTest): boolean {
-  const actual = dom.getAttribute(name);
+  const actual = readAttribute(dom, name);
   if (actual === null || value === undefined) return actual !== null;
   // As in CSS, nothing is a part of no value.
   return operator === "" ? actual === value : value !== "" && isPartOf(actual, operator, value);
@@ -193,7 +194,7 @@ function hasNoneOf(dom: IDomElement, { excludedClasses, excludedAttributes }: Ex
 
 const isPart = (dom: IDomElement, part: ISelectorPart): boolean =>
   kindOf(dom) === part.kind &&
-  (part.id === undefined || dom.getAttribute("id") === part.id) &&
+  (part.id === undefined || readAttribute(dom, "id") === part.id) &&
   hasAllOf(dom, part) &&
   hasNoneOf(dom, part);
 

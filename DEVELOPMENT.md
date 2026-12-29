@@ -45,6 +45,9 @@ request, and reports on the pull request which benchmarks got faster or slower. 
 the same way, install the [CodSpeed CLI](https://codspeed.io/docs/cli) and run
 `codspeed run -m simulation -- vp run bench`.
 
+`packages/core/bench/swap.html` compares `swap()` with a plain replacement, in a real browser. Run
+`vp dev` in `packages/core`, open `/bench/swap.html` and click "Run".
+
 ## Two modes, one behavior
 
 A test on the manual provider is only worth what the native one does the same way. Both are the same
@@ -52,6 +55,10 @@ code, `packages/core/src/page.ts`, on a document that has the few parts of the D
 `dom.ts`: the browser's `document`, or a small one in memory (`memory-document.ts` and
 `memory-element.ts`). `packages/core/test/contract.test.ts` runs every test on both, with
 [jsdom](https://github.com/jsdom/jsdom) in the place of a browser.
+
+A browser draws the new version of `prepareSwap()` in advance: `native-layer.ts` puts it, transparent,
+over the old one, and `native-stage.ts` shows it. `native-swap.test.ts` simulates the layout that
+jsdom doesn't have: after a change there, also compare with real input in Chrome 137 and Firefox 141.
 
 Only the user is simulated: `memory-user.ts` sends the events that a browser does, in the same
 order. It was compared with real clicks and keys in Chrome 137 and Firefox 141: before changing what

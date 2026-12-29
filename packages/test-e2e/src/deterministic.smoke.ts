@@ -63,4 +63,14 @@ export const done: Promise<void> = scenario({
     check(page.getElements('table, ul[id="tasks"]')[0] === tasks, "elements of two selectors");
     checkThrows(() => page.getElements("form + li" as "li"), TypeError, "wrong selector");
   },
+  "a new version replaces a section": async () => {
+    const tasks = page.getElement("ul#tasks");
+    const prepared = await tasks.prepareSwap((next) => {
+      next.append(page.createElement("li"));
+    });
+    check(page.getElement("ul#tasks") === tasks, "the old version, until the swap");
+    const shown = prepared.swap();
+    check(page.getElement("ul#tasks") === shown, "the new version");
+    checkThrows(() => prepared.swap(), Error, "swapped twice");
+  },
 });

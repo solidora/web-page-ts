@@ -51,6 +51,22 @@ function findClicked(from: MemoryElement, to: MemoryElement): MemoryElement | un
   return clicked === undefined || isDisabledForClicks(clicked) ? undefined : clicked;
 }
 
+/** What is under the pointer that was on `element`: what replaced it since, if anything did. */
+function followPointer(element: MemoryElement): MemoryElement | undefined {
+  if (element.isOnPage) return element;
+  const replaced = element.ancestry.find((one) => one.latest !== one);
+  return replaced && followPointer(replaced.latest);
+}
+
+/** What a click that began on `pressed` clicks, even when a swap replaced it meanwhile. */
+function findReleased(pressed: MemoryElement, released: MemoryElement): MemoryElement | undefined {
+  if (pressed.isOnPage) return findClicked(pressed, released);
+  const latest = pressed.ancestry.find((one) => one.getAttribute("id"))?.latest;
+  // Only what has the same id is the same thing for the user.
+  if (latest === undefined || !released.ancestry.includes(latest)) return undefined;
+  return findClicked(latest, released);
+}
+
 const isControl = ({ kind }: MemoryElement): boolean => CONTROL_KINDS.has(kind);
 
 /** The field of a label. */
@@ -215,7 +231,7 @@ export class MemoryUser {
     const field = this.#active;
     if (!canWrite(field, character)) return;
     field.type(character);
-    this.#document.send(field, "input");
+    this.#sendInput(field);
   }
 
   #selectOption(element: MemoryElement, value: string): void {
@@ -227,8 +243,13 @@ export class MemoryUser {
     if (element.choose(option)) this.#sendChange(element);
   }
 
-  #sendChange(element: MemoryElement): void {
+  #sendInput(element: MemoryElement): void {
+    element.isChangedByUser = true;
     this.#document.send(element, "input");
+  }
+
+  #sendChange(element: MemoryElement): void {
+    this.#sendInput(element);
     this.#document.send(element, "change");
   }
 
@@ -241,7 +262,7 @@ export class MemoryUser {
 
   /** The element under the pointer: the body, once it was removed. */
   get #target(): MemoryElement {
-    return this.#pointed.isOnPage ? this.#pointed : this.#document.body;
+    return followPointer(this.#pointed) ?? this.#document.body;
   }
 
   #sendPointer(
@@ -287,7 +308,7 @@ export class MemoryUser {
 
   /** Clicks, once the button is up. Returns whether a listener prevented it. */
   #finishClick(options?: IPointerOptions): boolean {
-    const clicked = this.#pressed && findClicked(this.#pressed, this.#target);
+    const clicked = this.#pressed && findReleased(this.#pressed, this.#target);
     this.#pressed = undefined;
     return clicked !== undefined && this.#clickOn(clicked, options);
   }
