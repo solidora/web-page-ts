@@ -1,3 +1,4 @@
+import type { AriaRole } from "./aria-roles.ts";
 import type { PlainElementKind } from "./kinds.ts";
 import type { ElementIdSelector, ElementSelector, SelectedKind } from "./selector-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
@@ -154,9 +155,109 @@ export interface IElementsGetter {
   ): readonly WebPageElements[SelectedKind<S>][];
 }
 
+/**
+ * What an element says to assistive tools, such as screen readers. When the element doesn't have the
+ * attribute, or has a wrong value, a boolean is `false`, a text is empty, and the rest is
+ * `undefined`. Setting `undefined` removes it. A boolean that is set to `false` is written: for
+ * `ariaExpanded`, "closed" isn't the same as "nothing to open", which `getAttribute` can tell.
+ */
+export interface IAriaAttributes {
+  /**
+   * What it is for assistive tools, e.g. `"menu"`, when its kind doesn't say it.
+   * For several, use `setAttribute`.
+   */
+  role: AriaRole | undefined;
+  /** Whether a change is read with all that is around it. */
+  ariaAtomic: boolean;
+  /** How a field suggests the end of what the user writes, e.g. `"list"`. */
+  ariaAutoComplete: "inline" | "list" | "both" | "none" | undefined;
+  /** Its name, in braille. */
+  ariaBrailleLabel: string;
+  /** What it is, in braille. */
+  ariaBrailleRoleDescription: string;
+  /** Whether it is still changing. */
+  ariaBusy: boolean;
+  /** Whether it is checked. `"mixed"` is for a part of what it stands for. */
+  ariaChecked: boolean | "mixed";
+  /** How many columns the whole table has. */
+  ariaColCount: number | undefined;
+  /** Its column in the whole table. */
+  ariaColIndex: number | undefined;
+  /** Its column, as a text. */
+  ariaColIndexText: string;
+  /** How many columns it takes. */
+  ariaColSpan: number | undefined;
+  /** Whether it is the current one, e.g. `"page"` for a link. */
+  ariaCurrent: boolean | "page" | "step" | "location" | "date" | "time";
+  /** What describes it. */
+  ariaDescription: string;
+  /** Whether the user can't use it. Unlike `disabled`, it doesn't prevent anything. */
+  ariaDisabled: boolean;
+  /** Whether what it opens is open. */
+  ariaExpanded: boolean;
+  /** What it opens, e.g. `"menu"`. `true` is a menu too. */
+  ariaHasPopup: boolean | "menu" | "listbox" | "tree" | "grid" | "dialog";
+  /** Whether assistive tools ignore it. */
+  ariaHidden: boolean;
+  /** Whether its value is wrong, or how, e.g. `"spelling"`. */
+  ariaInvalid: boolean | "grammar" | "spelling";
+  /** The shortcuts to it, e.g. `"Control+S"`. */
+  ariaKeyShortcuts: string;
+  /** Its name, when no text on the page gives it. */
+  ariaLabel: string;
+  /** Its level, e.g. of a title. */
+  ariaLevel: number | undefined;
+  /** How soon its changes are read, e.g. `"polite"`. */
+  ariaLive: "assertive" | "polite" | "off" | undefined;
+  /** Whether the user can only use it while it is open. */
+  ariaModal: boolean;
+  /** Whether it takes several lines. */
+  ariaMultiLine: boolean;
+  /** Whether several of its items can be selected. */
+  ariaMultiSelectable: boolean;
+  /** `"horizontal"` or `"vertical"`. */
+  ariaOrientation: "horizontal" | "vertical" | undefined;
+  /** An example of what to write in it. */
+  ariaPlaceholder: string;
+  /** Its place in the whole list. */
+  ariaPosInSet: number | undefined;
+  /** Whether it is pressed. `"mixed"` is for a part of what it stands for. */
+  ariaPressed: boolean | "mixed";
+  /** Whether the user can't change its value. */
+  ariaReadOnly: boolean;
+  /** Which of its changes are read, e.g. `"additions"`. For others together, use `setAttribute`. */
+  ariaRelevant: "additions" | "removals" | "text" | "all" | "additions text" | undefined;
+  /** Whether it needs a value. */
+  ariaRequired: boolean;
+  /** What it is, in words. */
+  ariaRoleDescription: string;
+  /** How many rows the whole table has. */
+  ariaRowCount: number | undefined;
+  /** Its row in the whole table. */
+  ariaRowIndex: number | undefined;
+  /** Its row, as a text. */
+  ariaRowIndexText: string;
+  /** How many rows it takes. */
+  ariaRowSpan: number | undefined;
+  /** Whether it is selected. */
+  ariaSelected: boolean;
+  /** How many items the whole list has. */
+  ariaSetSize: number | undefined;
+  /** How it is sorted, e.g. `"ascending"`. */
+  ariaSort: "ascending" | "descending" | "none" | "other" | undefined;
+  /** The highest value. */
+  ariaValueMax: number | undefined;
+  /** The lowest value. */
+  ariaValueMin: number | undefined;
+  /** Its value. */
+  ariaValueNow: number | undefined;
+  /** Its value, as a text. */
+  ariaValueText: string;
+}
+
 /** An element of the page: the same object each time, so `===` compares two elements. */
 export interface IElement<TKind extends ElementKind = ElementKind>
-  extends IElementsGetter, IPageEventReceiver, IFocusEventReceiver {
+  extends IElementsGetter, IPageEventReceiver, IFocusEventReceiver, IAriaAttributes {
   /** What it is, which TypeScript can use: `if (element.kind === "checkbox") element.checked`. */
   readonly kind: TKind;
   /** Empty when the element has none. */
@@ -164,6 +265,16 @@ export interface IElement<TKind extends ElementKind = ElementKind>
   /** The text of the element and of what it contains. Setting it replaces everything inside. */
   textContent: string;
   readonly classList: IClassList;
+  /** The text that a browser shows next to the pointer. Empty when the element has none. */
+  title: string;
+  /** Whether it has the "hidden" attribute. Styles can hide it too, which this doesn't say. */
+  hidden: boolean;
+  /** Whether the user can't use it, nor anything inside. */
+  inert: boolean;
+  /** The language of its text, e.g. `"fr"`. Empty when the element has none of its own. */
+  lang: string;
+  /** The key that goes to it, with others that depend on the browser. */
+  accessKey: string;
   /** `undefined` when the element doesn't have it. */
   getAttribute(name: string): string | undefined;
   /** @throws {TypeError} If this would change the kind, e.g. the "type" of a checkbox. */
@@ -191,49 +302,182 @@ export interface IElement<TKind extends ElementKind = ElementKind>
   closest<K extends ElementKind>(kind: K): WebPageElements[K] | undefined;
 }
 
+/** A link. Each property is empty when the link doesn't have it. */
+export interface ILinkElement extends IElement<"a"> {
+  /** As it is written, e.g. `"/help"`: the DOM gives the whole address instead. */
+  href: string;
+  /** Where it opens, e.g. `"_blank"`. */
+  target: string;
+  /** What the other page is to this one, e.g. `"noopener"`. */
+  rel: string;
+  /** The name of the file that it saves. */
+  download: string;
+  /** The language of the other page, e.g. `"fr"`. */
+  hreflang: string;
+  /** What the other page is made of, e.g. `"application/pdf"`. */
+  type: string;
+  /** The addresses to tell when the user follows it, with a space between them. */
+  ping: string;
+}
+
+/** An image. Each property is empty when the image doesn't have it. */
+export interface IImageElement extends IElement<"img"> {
+  /** As it is written, e.g. `"/logo.svg"`: the DOM gives the whole address instead. */
+  src: string;
+  /** The text to use instead of the image. */
+  alt: string;
+  /** Other sizes of the image, e.g. `"/logo.png 1x, /logo-big.png 2x"`. */
+  srcset: string;
+  /** How wide it is on the page, to choose one of `srcset`. */
+  sizes: string;
+  /** The "map" with its links, e.g. `"#places"`. */
+  useMap: string;
+  /** Whether its link says where the user clicked. */
+  isMap: boolean;
+}
+
+/** The label of a field. */
+export interface ILabelElement extends IElement<"label"> {
+  /** The id of its field, or an empty string: the field can be inside of the label instead. */
+  htmlFor: string;
+}
+
+/** A form. Each text is empty when the form doesn't have it. */
+export interface IFormElement extends IElement<"form"> {
+  name: string;
+  /** Where it goes, as it is written: the DOM gives the whole address instead. */
+  action: string;
+  /** Where the answer opens, e.g. `"_blank"`. */
+  target: string;
+  rel: string;
+  /** Whether the browser doesn't check the fields first. */
+  noValidate: boolean;
+}
+
+/** A group of fields. */
+export interface IFieldsetElement extends IElement<"fieldset"> {
+  name: string;
+  /** Whether all the fields inside are disabled, but for those in its "legend". */
+  disabled: boolean;
+}
+
+/** What opens and closes. */
+export interface IOpenableElement<
+  TKind extends "details" | "dialog" = "details" | "dialog",
+> extends IElement<TKind> {
+  open: boolean;
+}
+
+/** A sound or a video. */
+export interface IMediaElement<
+  TKind extends "audio" | "video" = "audio" | "video",
+> extends IElement<TKind> {
+  /** As it is written: the DOM gives the whole address instead. */
+  src: string;
+  /** Whether the browser shows its buttons. */
+  controls: boolean;
+  autoplay: boolean;
+  /** Whether it starts again at its end. */
+  loop: boolean;
+}
+
+/** A video. */
+export interface IVideoElement extends IMediaElement<"video"> {
+  /** The image to show first, as it is written. */
+  poster: string;
+}
+
+/** Another page inside of this one. */
+export interface IFrameElement extends IElement<"iframe"> {
+  /** As it is written: the DOM gives the whole address instead. */
+  src: string;
+  name: string;
+  /** What the other page may use, e.g. `"fullscreen"`. */
+  allow: string;
+}
+
+/** What every field of a form has. */
+export interface IFieldProperties {
+  /** What the form calls it, or an empty string. */
+  name: string;
+  /** Whether the form needs it. */
+  required: boolean;
+  disabled: boolean;
+}
+
+/** What a field to type in has. */
+export interface ITextFieldProperties extends IFieldProperties {
+  value: string;
+  /** The text to show while the field is empty, or an empty string. */
+  placeholder: string;
+  /** What the browser can fill it with, e.g. `"email"`, as it is written. */
+  autocomplete: string;
+  /** Whether the user can't change the value. */
+  readOnly: boolean;
+}
+
 /** A button. */
 export interface IButtonElement extends IElement<"button"> {
+  name: string;
+  /** What the form gets when this button sends it. */
+  value: string;
   disabled: boolean;
 }
 
 /** A field with a text value: any HTML input but a checkbox or a radio button. */
-export interface IInputElement extends IElement<"input"> {
-  value: string;
-  disabled: boolean;
+export interface IInputElement extends IElement<"input">, ITextFieldProperties {
+  /** The files that it takes, e.g. `"image/*"`. */
+  accept: string;
+  /** The regular expression that the whole value must match. */
+  pattern: string;
+  /** A text, as it can be a date too, e.g. `"2030-01-31"`. */
+  min: string;
+  max: string;
+  step: string;
+  /** Whether it takes several files, or several e-mail addresses. */
+  multiple: boolean;
 }
 
 /** A field with several lines. */
-export interface ITextareaElement extends IElement<"textarea"> {
-  value: string;
-  disabled: boolean;
-}
+export interface ITextareaElement extends IElement<"textarea">, ITextFieldProperties {}
 
 /** A list to choose from. */
-export interface ISelectElement extends IElement<"select"> {
-  /** The value of the chosen option, or an empty string. */
+export interface ISelectElement extends IElement<"select">, IFieldProperties {
+  /** The value of the chosen option, or an empty string. With `multiple`, of the first one. */
   value: string;
-  disabled: boolean;
+  /** What the browser can fill it with, e.g. `"country"`, as it is written. */
+  autocomplete: string;
+  /** Whether several options can be chosen. */
+  multiple: boolean;
 }
 
 /** One choice of a "select". */
 export interface IOptionElement extends IElement<"option"> {
   /** Its text, when it has no value of its own. */
   value: string;
+  /** What the list shows: its text, when it has no label of its own. */
+  label: string;
+  disabled: boolean;
+}
+
+/** A group of options. */
+export interface IOptgroupElement extends IElement<"optgroup"> {
+  /** What the list shows above the group. */
+  label: string;
+  /** Whether all its options are disabled. */
   disabled: boolean;
 }
 
 /** A checkbox. */
-export interface ICheckboxElement extends IElement<"checkbox"> {
+export interface ICheckboxElement extends IElement<"checkbox">, IFieldProperties {
   checked: boolean;
-  disabled: boolean;
 }
 
 /** A radio button. */
-export interface IRadioElement extends IElement<"radio"> {
-  /** Checking one unchecks the others with the same "name" attribute in the same form. */
+export interface IRadioElement extends IElement<"radio">, IFieldProperties {
+  /** Checking one unchecks the others with the same `name` in the same form. */
   checked: boolean;
   value: string;
-  disabled: boolean;
 }
 
 type PlainElements = { readonly [K in PlainElementKind]: IElement<K> };
@@ -243,13 +487,24 @@ type PlainElements = { readonly [K in PlainElementKind]: IElement<K> };
  * inputs in HTML.
  */
 export interface WebPageElements extends PlainElements {
+  readonly a: ILinkElement;
+  readonly audio: IMediaElement<"audio">;
   readonly button: IButtonElement;
   readonly checkbox: ICheckboxElement;
+  readonly details: IOpenableElement<"details">;
+  readonly dialog: IOpenableElement<"dialog">;
+  readonly fieldset: IFieldsetElement;
+  readonly form: IFormElement;
+  readonly iframe: IFrameElement;
+  readonly img: IImageElement;
   readonly input: IInputElement;
+  readonly label: ILabelElement;
+  readonly optgroup: IOptgroupElement;
   readonly option: IOptionElement;
   readonly radio: IRadioElement;
   readonly select: ISelectElement;
   readonly textarea: ITextareaElement;
+  readonly video: IVideoElement;
 }
 
 /** Each kind of element. */

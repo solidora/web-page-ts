@@ -1,8 +1,36 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createWebPageProvider as createDeterministic } from "../src/deterministic.ts";
-import { createWebPageProvider, type IWebPageProvider } from "../src/index.ts";
+import {
+  createWebPageProvider,
+  type CreatableElementKind,
+  type IElement,
+  type IOptionElement,
+  type IWebPageProvider,
+} from "../src/index.ts";
 import { recordFocus } from "./helpers.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
+
+/** Written again rather than imported: a role that src would lose has to be missed here. */
+const ROLES = `
+alert alertdialog application article banner blockquote button caption cell checkbox
+code columnheader combobox complementary contentinfo definition deletion dialog
+directory document emphasis feed figure form generic grid gridcell group heading img
+insertion link list listbox listitem log main mark marquee math menu menubar
+menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph
+presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar
+search searchbox separator slider spinbutton status strong subscript superscript
+switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree
+treegrid treeitem doc-abstract doc-acknowledgments doc-afterword doc-appendix
+doc-backlink doc-biblioentry doc-bibliography doc-biblioref doc-chapter doc-colophon
+doc-conclusion doc-cover doc-credit doc-credits doc-dedication doc-endnote
+doc-endnotes doc-epigraph doc-epilogue doc-errata doc-example doc-footnote
+doc-foreword doc-glossary doc-glossref doc-index doc-introduction doc-noteref
+doc-notice doc-pagebreak doc-pagefooter doc-pageheader doc-pagelist doc-part
+doc-preface doc-prologue doc-pullquote doc-qna doc-subtitle doc-tip doc-toc
+graphics-document graphics-object graphics-symbol
+`
+  .trim()
+  .split(/\s+/);
 
 const HTML = [
   '<h1 id="title" class="big  blue">Tasks</h1>',
@@ -563,6 +591,297 @@ describe.each(modes)("%s page", (_, create) => {
       expect(save.getAttribute("disabled")).toBe("");
     });
 
+    it.each([
+      ["a", "href", "href"],
+      ["a", "target", "target"],
+      ["a", "rel", "rel"],
+      ["a", "download", "download"],
+      ["a", "hreflang", "hreflang"],
+      ["a", "type", "type"],
+      ["a", "ping", "ping"],
+      ["img", "src", "src"],
+      ["img", "alt", "alt"],
+      ["img", "srcset", "srcset"],
+      ["img", "sizes", "sizes"],
+      ["img", "useMap", "usemap"],
+      ["input", "name", "name"],
+      ["input", "placeholder", "placeholder"],
+      ["input", "autocomplete", "autocomplete"],
+      ["input", "accept", "accept"],
+      ["input", "pattern", "pattern"],
+      ["input", "min", "min"],
+      ["input", "max", "max"],
+      ["input", "step", "step"],
+      ["textarea", "name", "name"],
+      ["textarea", "placeholder", "placeholder"],
+      ["textarea", "autocomplete", "autocomplete"],
+      ["select", "name", "name"],
+      ["select", "autocomplete", "autocomplete"],
+      ["checkbox", "name", "name"],
+      ["radio", "name", "name"],
+      ["button", "name", "name"],
+      ["button", "value", "value"],
+      ["optgroup", "label", "label"],
+      ["form", "name", "name"],
+      ["form", "action", "action"],
+      ["form", "target", "target"],
+      ["form", "rel", "rel"],
+      ["fieldset", "name", "name"],
+      ["audio", "src", "src"],
+      ["video", "src", "src"],
+      ["video", "poster", "poster"],
+      ["iframe", "src", "src"],
+      ["iframe", "name", "name"],
+      ["iframe", "allow", "allow"],
+      ["p", "id", "id"],
+      ["p", "title", "title"],
+      ["p", "lang", "lang"],
+      ["p", "accessKey", "accesskey"],
+      ["label", "htmlFor", "for"],
+    ] as const)("reads and changes the text of %s.%s", (kind, property, attribute) => {
+      const element = page.createElement(kind) as IElement & Record<typeof property, string>;
+      expect(element[property]).toBe("");
+      element.setAttribute(attribute, "/a b");
+      expect(element[property]).toBe("/a b");
+      element[property] = "é";
+      expect(element.getAttribute(attribute)).toBe("é");
+      element[property] = "";
+      expect(element.getAttribute(attribute)).toBe("");
+      expect(() => (element[property] = 1 as never)).toThrow(
+        new TypeError(`The ${property} must be a string, not 1`),
+      );
+    });
+
+    it.each([
+      ["input", "required", "required"],
+      ["input", "readOnly", "readonly"],
+      ["input", "disabled", "disabled"],
+      ["input", "multiple", "multiple"],
+      ["textarea", "required", "required"],
+      ["textarea", "readOnly", "readonly"],
+      ["textarea", "disabled", "disabled"],
+      ["select", "required", "required"],
+      ["select", "disabled", "disabled"],
+      ["select", "multiple", "multiple"],
+      ["checkbox", "required", "required"],
+      ["checkbox", "disabled", "disabled"],
+      ["radio", "required", "required"],
+      ["radio", "disabled", "disabled"],
+      ["button", "disabled", "disabled"],
+      ["option", "disabled", "disabled"],
+      ["optgroup", "disabled", "disabled"],
+      ["fieldset", "disabled", "disabled"],
+      ["form", "noValidate", "novalidate"],
+      ["img", "isMap", "ismap"],
+      ["details", "open", "open"],
+      ["dialog", "open", "open"],
+      ["audio", "autoplay", "autoplay"],
+      ["audio", "controls", "controls"],
+      ["audio", "loop", "loop"],
+      ["video", "autoplay", "autoplay"],
+      ["video", "controls", "controls"],
+      ["video", "loop", "loop"],
+      ["p", "hidden", "hidden"],
+      ["p", "inert", "inert"],
+    ] as const)("sets and unsets %s.%s", (kind, property, attribute) => {
+      const element = page.createElement(kind) as IElement & Record<typeof property, boolean>;
+      expect(element[property]).toBe(false);
+      element[property] = true;
+      expect(element[property]).toBe(true);
+      expect(element.getAttribute(attribute)).toBe("");
+      element[property] = false;
+      expect(element[property]).toBe(false);
+      expect(element.getAttribute(attribute)).toBeUndefined();
+      element.setAttribute(attribute, "false");
+      expect(element[property]).toBe(true);
+    });
+
+    type AnyAria = IElement & Record<string, unknown>;
+
+    /** What reading the property gives for each text of the attribute. */
+    const readAll = (property: string, attribute: string, texts: readonly string[]): unknown[] => {
+      const element = page.createElement("li") as AnyAria;
+      return texts.map((text) => {
+        element.setAttribute(attribute, text);
+        return element[property];
+      });
+    };
+
+    /** What the attribute is once the property is set to each value. */
+    const writeAll = (property: string, attribute: string, values: readonly unknown[]) => {
+      const element = page.createElement("li") as AnyAria;
+      return values.map((value) => {
+        element[property] = value;
+        return element.getAttribute(attribute);
+      });
+    };
+
+    const errorOf = (property: string, value: unknown) => () =>
+      ((page.createElement("li") as AnyAria)[property] = value);
+
+    it.each([
+      ["ariaAtomic", "aria-atomic", []],
+      ["ariaBusy", "aria-busy", []],
+      ["ariaChecked", "aria-checked", ["mixed"]],
+      ["ariaCurrent", "aria-current", ["page", "step", "location", "date", "time"]],
+      ["ariaDisabled", "aria-disabled", []],
+      ["ariaExpanded", "aria-expanded", []],
+      ["ariaHasPopup", "aria-haspopup", ["menu", "listbox", "tree", "grid", "dialog"]],
+      ["ariaHidden", "aria-hidden", []],
+      ["ariaInvalid", "aria-invalid", ["grammar", "spelling"]],
+      ["ariaModal", "aria-modal", []],
+      ["ariaMultiLine", "aria-multiline", []],
+      ["ariaMultiSelectable", "aria-multiselectable", []],
+      ["ariaPressed", "aria-pressed", ["mixed"]],
+      ["ariaReadOnly", "aria-readonly", []],
+      ["ariaRequired", "aria-required", []],
+      ["ariaSelected", "aria-selected", []],
+    ])("has the boolean %s", (property, attribute, choices) => {
+      expect((page.createElement("li") as AnyAria)[property]).toBe(false);
+      expect(readAll(property, attribute, ["true", "TRUE", "false", "", "undefined"])).toEqual([
+        true,
+        true,
+        false,
+        false,
+        false,
+      ]);
+      expect(readAll(property, attribute, choices)).toEqual(choices);
+      const isOpen = ["ariaCurrent", "ariaInvalid"].includes(property);
+      expect(readAll(property, attribute, ["other", "FALSE"])).toEqual([isOpen, false]);
+      expect(writeAll(property, attribute, [true, false, ...choices])).toEqual([
+        "true",
+        "false",
+        ...choices,
+      ]);
+      const expected = ["true", "false", ...choices.map((choice) => `"${choice}"`)].join(", ");
+      for (const [value, text] of [
+        ["other", '"other"'],
+        ["true", '"true"'],
+        [undefined, "undefined"],
+        [1, "1"],
+      ]) {
+        expect(errorOf(property as string, value)).toThrow(
+          new TypeError(`The ${property} must be one of ${expected}, not ${text}`),
+        );
+      }
+    });
+
+    it.each([
+      ["ariaAutoComplete", "aria-autocomplete", ["inline", "list", "both", "none"]],
+      ["ariaLive", "aria-live", ["assertive", "polite", "off"]],
+      ["ariaOrientation", "aria-orientation", ["horizontal", "vertical"]],
+      ["ariaRelevant", "aria-relevant", ["additions", "removals", "text", "all", "additions text"]],
+      ["ariaSort", "aria-sort", ["ascending", "descending", "none", "other"]],
+    ])("has the choices of %s", (property, attribute, choices) => {
+      expect((page.createElement("li") as AnyAria)[property]).toBeUndefined();
+      expect(readAll(property, attribute, choices)).toEqual(choices);
+      expect(readAll(property, attribute, [choices[0].toUpperCase(), "wrong", ""])).toEqual([
+        choices[0],
+        undefined,
+        undefined,
+      ]);
+      const values = [...choices, undefined];
+      expect(writeAll(property, attribute, values)).toEqual(values);
+      const expected = choices.map((choice) => `"${choice}"`).join(", ");
+      expect(errorOf(property, true)).toThrow(
+        new TypeError(`The ${property} must be one of ${expected}, undefined, not true`),
+      );
+    });
+
+    it.each([
+      ["ariaColCount", "aria-colcount", false],
+      ["ariaColIndex", "aria-colindex", false],
+      ["ariaColSpan", "aria-colspan", false],
+      ["ariaLevel", "aria-level", false],
+      ["ariaPosInSet", "aria-posinset", false],
+      ["ariaRowCount", "aria-rowcount", false],
+      ["ariaRowIndex", "aria-rowindex", false],
+      ["ariaRowSpan", "aria-rowspan", false],
+      ["ariaSetSize", "aria-setsize", false],
+      ["ariaValueMax", "aria-valuemax", true],
+      ["ariaValueMin", "aria-valuemin", true],
+      ["ariaValueNow", "aria-valuenow", true],
+    ])("has the number %s", (property, attribute, hasDecimals) => {
+      expect((page.createElement("li") as AnyAria)[property]).toBeUndefined();
+      expect(readAll(property, attribute, ["2", " 0 ", "-1", "", " ", "x", "1.5"])).toEqual([
+        2,
+        0,
+        -1,
+        undefined,
+        undefined,
+        undefined,
+        hasDecimals ? 1.5 : undefined,
+      ]);
+      expect(writeAll(property, attribute, [3, undefined, -1])).toEqual(["3", undefined, "-1"]);
+      const expected = hasDecimals ? "a number" : "a whole number";
+      for (const [value, text] of [
+        ["2", '"2"'],
+        [Number.NaN, "NaN"],
+      ]) {
+        expect(errorOf(property as string, value)).toThrow(
+          new TypeError(`The ${property} must be ${expected} or undefined, not ${text}`),
+        );
+      }
+      if (!hasDecimals) expect(errorOf(property, 1.5)).toThrow(TypeError);
+    });
+
+    it.each([
+      ["ariaBrailleLabel", "aria-braillelabel"],
+      ["ariaBrailleRoleDescription", "aria-brailleroledescription"],
+      ["ariaColIndexText", "aria-colindextext"],
+      ["ariaDescription", "aria-description"],
+      ["ariaKeyShortcuts", "aria-keyshortcuts"],
+      ["ariaLabel", "aria-label"],
+      ["ariaPlaceholder", "aria-placeholder"],
+      ["ariaRoleDescription", "aria-roledescription"],
+      ["ariaRowIndexText", "aria-rowindextext"],
+      ["ariaValueText", "aria-valuetext"],
+    ])("has the text %s", (property, attribute) => {
+      expect((page.createElement("li") as AnyAria)[property]).toBe("");
+      expect(readAll(property, attribute, ["É x", ""])).toEqual(["É x", ""]);
+      expect(writeAll(property, attribute, ["a", ""])).toEqual(["a", ""]);
+      expect(errorOf(property, undefined)).toThrow(
+        new TypeError(`The ${property} must be a string, not undefined`),
+      );
+    });
+
+    it("has every role of the standard", () => {
+      expect(page.createElement("li").role).toBeUndefined();
+      expect(readAll("role", "role", ROLES)).toEqual(ROLES);
+      expect(writeAll("role", "role", ROLES)).toEqual(ROLES);
+      expect(readAll("role", "role", ["Menu", "none presentation", "x"])).toEqual([
+        "menu",
+        undefined,
+        undefined,
+      ]);
+      expect(writeAll("role", "role", ["tab", undefined])).toEqual(["tab", undefined]);
+      expect(errorOf("role", "x")).toThrow(
+        new TypeError('The role must be a role of the ARIA standard or undefined, not "x"'),
+      );
+    });
+
+    it("has a property only on the kinds that need it", () => {
+      const has = (kind: CreatableElementKind, property: string): boolean =>
+        property in page.createElement(kind);
+      expect([has("a", "rel"), has("li", "rel"), has("img", "href")]).toEqual([true, false, false]);
+      expect([has("option", "name"), has("button", "required")]).toEqual([false, false]);
+      expect([has("select", "placeholder"), has("checkbox", "readOnly")]).toEqual([false, false]);
+      expect([has("checkbox", "value"), has("radio", "value")]).toEqual([false, true]);
+    });
+
+    it("groups the radio buttons by their name", () => {
+      const [red, blue] = page.getElements("radio");
+      blue.name = "other";
+      blue.checked = true;
+      expect([red.checked, blue.checked]).toEqual([true, true]);
+      red.name = "";
+      red.name = "other";
+      blue.checked = false;
+      red.checked = true;
+      blue.checked = true;
+      expect([red.checked, blue.checked]).toEqual([false, true]);
+    });
+
     it("reads and changes the value of fields", () => {
       const name = page.getElement("input", { id: "name" });
       const notes = page.getElement("textarea", { id: "notes" });
@@ -623,6 +942,62 @@ describe.each(modes)("%s page", (_, create) => {
       group.append(option);
       list.append(group);
       expect(list.value).toBe("New York");
+    });
+
+    const createOption = (value: string): IOptionElement => {
+      const option = page.createElement("option");
+      option.value = value;
+      return option;
+    };
+
+    it("has no first option in a disabled group", () => {
+      const list = page.createElement("select");
+      const group = page.createElement("optgroup");
+      group.disabled = true;
+      group.append(createOption("a"));
+      list.append(group, createOption("b"));
+      expect(list.value).toBe("b");
+    });
+
+    it("has only the selected options of a list with several", () => {
+      const list = page.createElement("select");
+      list.multiple = true;
+      const [one, two, three] = [createOption("a"), createOption("b"), createOption("c")];
+      list.append(one, two, three);
+      expect(list.value).toBe("");
+      two.setAttribute("selected", "");
+      three.setAttribute("selected", "");
+      expect(list.value).toBe("b");
+    });
+
+    it("keeps the option of a list when it is disabled then", () => {
+      const list = page.createElement("select");
+      const [one, two] = [createOption("a"), createOption("b")];
+      list.append(one, two);
+      one.disabled = true;
+      expect(list.value).toBe("a");
+    });
+
+    it("keeps the option of a list that can then have several", () => {
+      const list = page.createElement("select");
+      list.append(createOption("a"), createOption("b"));
+      list.multiple = true;
+      expect(list.value).toBe("a");
+      list.multiple = false;
+      expect(list.value).toBe("a");
+    });
+
+    it("has the text of an option without a label", () => {
+      const option = page.createElement("option");
+      option.textContent = " New\n  York ";
+      expect(option.label).toBe("New York");
+      option.label = "NYC";
+      expect([option.label, option.value]).toEqual(["NYC", "New York"]);
+      option.label = "";
+      expect(option.label).toBe("New York");
+      expect(() => (option.label = 1 as never)).toThrow(
+        new TypeError("The label must be a string, not 1"),
+      );
     });
 
     it("checks a checkbox and one radio button of each group", () => {

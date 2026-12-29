@@ -32,14 +32,30 @@ const CLEAN_VALUES: Readonly<Partial<Record<ElementKind, (value: string) => stri
   textarea: (value) => value.replace(/\r\n?/g, "\n"),
 };
 
-/** The option that a list has, when `chosen` was the last one chosen. `null`: none. */
-function findChosen(
-  options: readonly MemoryElement[],
-  chosen: MemoryElement | null | undefined,
-): MemoryElement | null | undefined {
-  if (chosen === null || (chosen !== undefined && options.includes(chosen))) return chosen;
-  const selected = options.filter((option) => option.hasAttribute("selected")).pop();
-  return selected ?? options.find((option) => !option.isDisabled);
+/** The option that a list has until something chooses one, if any. */
+function findInitial(list: MemoryElement): MemoryElement | undefined {
+  const selected = list.options.filter((option) => option.hasAttribute("selected"));
+  if (list.hasAttribute("multiple")) return selected[0];
+  return selected.pop() ?? list.options.find((option) => !option.isDisabled);
+}
+
+/** Whether `parent` is a disabled "fieldset" and `field` isn't in its first "legend". */
+function disables(parent: MemoryElement, field: MemoryElement): boolean {
+  if (parent.localName !== "fieldset" || !parent.hasAttribute("disabled")) return false;
+  const legend = parent.descendants.find(
+    ({ kind, parentElement }) => kind === "legend" && parentElement === parent,
+  );
+  return legend === undefined || !field.ancestry.includes(legend);
+}
+
+function isInDisabledOptgroup({ parentElement }: MemoryElement): boolean {
+  return parentElement?.localName === "optgroup" && parentElement.hasAttribute("disabled");
+}
+
+/** Whether a group that `element` is in disables it. */
+function isInDisabledGroup(element: MemoryElement): boolean {
+  if (element.localName === "option") return isInDisabledOptgroup(element);
+  return element.ancestry.some((one) => disables(one, element)) && CONTROL_KINDS.has(element.kind);
 }
 
 /** An element of the page in memory: what the DOM's does, for the part that ours needs. */
@@ -78,7 +94,10 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
 
   /** The element and its parents. */
   get ancestry(): readonly MemoryElement[] {
-    return this.#parent === null ? [this] : [this, ...this.#parent.ancestry];
+    const elements: MemoryElement[] = [this];
+    // One list for all the parents: the user's keys and clicks read it many times.
+    for (let one = this.#parent; one !== null; one = one.#parent) elements.push(one);
+    return elements;
   }
 
   get isOnPage(): boolean {
@@ -133,7 +152,15 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   }
 
   setAttribute(name: string, value: string): void {
-    this.#attributes.set(name.toLowerCase(), value);
+    const lowerCased = name.toLowerCase();
+    if (lowerCased === "multiple" || lowerCased === "disabled") this.#keepOption();
+    this.#attributes.set(lowerCased, value);
+  }
+
+  /** Keeps the option that the list of this element has now, whatever changes next. */
+  #keepOption(): void {
+    const list = this.ancestry.find(({ localName }) => localName === "select");
+    if (list !== undefined) list.#chosen = list.chosenOption;
   }
 
   removeAttribute(name: string): void {
@@ -181,7 +208,9 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   }
 
   get chosenOption(): MemoryElement | null | undefined {
-    return findChosen(this.options, this.#chosen);
+    const chosen = this.#chosen;
+    if (chosen === null || (chosen !== undefined && this.options.includes(chosen))) return chosen;
+    return findInitial(this);
   }
 
   /** Chooses one of the options. Returns whether it wasn't chosen yet. */
@@ -225,7 +254,7 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   // ---------------------------------------------------------------- focus
 
   get isDisabled(): boolean {
-    return this.hasAttribute("disabled");
+    return this.hasAttribute("disabled") || isInDisabledGroup(this);
   }
 
   get isFocusable(): boolean {

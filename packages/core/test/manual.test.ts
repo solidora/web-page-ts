@@ -480,6 +480,72 @@ describe("the keyboard", () => {
   });
 });
 
+describe("a disabled group", () => {
+  const groups = (body: IInitialElements): IInitialElements =>
+    body
+      .withElement("fieldset", { id: "off", disabled: true }, (off) =>
+        off
+          .withElement("legend", {}, (legend) => legend.withElement("button", { id: "first" }))
+          .withElement("legend", {}, (legend) => legend.withElement("button", { id: "second" }))
+          .withElement("p", {}, (text) => text.withElement("input", { id: "name" }))
+          .withElement("fieldset", {}, (inside) =>
+            inside.withElement("legend", {}, (legend) =>
+              legend.withElement("button", { id: "in" }),
+            ),
+          ),
+      )
+      .withElement("fieldset", {}, (on) => on.withElement("button", { id: "on" }))
+      .withElement("fieldset", { disabled: true }, (off) =>
+        off.withElement("checkbox", { id: "done" }).withElement("p", { id: "text" }),
+      );
+
+  it.each(["first", "on"])("lets the user click on the button %j", (id) => {
+    expect(logOf(groups, (page) => page.getElement("button", { id }).user.click())).toBe(
+      `pointerdown:${id} focus:${id} pointerup:${id} click:${id}`,
+    );
+  });
+
+  it("has no click nor focus on the fields inside, but on the others elements", () => {
+    const log = logOf(groups, (page) => {
+      page.getElement("button#second").user.click();
+      page.getElement("button#in").user.click();
+      page.getElement("checkbox#done").user.click();
+      page.getElement("p#text").user.click();
+      expect(page.getElement("checkbox#done").checked).toBe(false);
+      expect(page.getElement("checkbox#done").disabled).toBe(false);
+      expect(() => page.getElement("input#name").user.type("a")).toThrow(
+        "This input is disabled: the user can't use the keyboard on it",
+      );
+    });
+    expect(log).not.toMatch(/focus|click:(?!text)/);
+    expect(log).toContain("click:text");
+  });
+
+  it("lets the user use its fields once it is enabled", () => {
+    const page = createPage(groups);
+    page.getElement("fieldset#off").disabled = false;
+    page.getElement("input#name").user.type("a");
+    expect(page.getElement("input#name").value).toBe("a");
+  });
+
+  it("has options that the user can't choose", () => {
+    const page = createPage((body) =>
+      body.withElement("select", { id: "city" }, (city) =>
+        city
+          .withElement("option", { value: "a" })
+          .withElement("optgroup", { id: "group", disabled: true }, (group) =>
+            group.withElement("option", { value: "b" }),
+          ),
+      ),
+    );
+    const city = page.getElement("select#city");
+    expect(() => city.user.selectOption("b")).toThrow('This select has no option "b"');
+    page.getElement("optgroup#group").disabled = false;
+    city.user.selectOption("b");
+    expect(city.value).toBe("b");
+  });
+});
+
 describe("selectOption", () => {
   const countries = (body: IInitialElements): IInitialElements =>
     body.withElement("select", { id: "country", value: "BE" }, (country) =>
@@ -749,7 +815,12 @@ describe("the manual builder", () => {
     const page = createPage((body) =>
       body
         .withElement("input", { id: "a", value: "v", attributes: { type: "email" } })
-        .withElement("button", { id: "b", disabled: false, attributes: { type: "submit" } })
+        .withElement("button", {
+          id: "b",
+          value: "send",
+          disabled: false,
+          attributes: { type: "submit" },
+        })
         .withElement("option", { id: "c", value: "w" })
         .withElement("textarea", { id: "d", value: "x" }),
     );

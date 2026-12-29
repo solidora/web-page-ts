@@ -10,6 +10,7 @@ import {
 import {
   createWebPageProvider,
   type AnyElement,
+  type AriaRole,
   type IButtonElement,
   type ICheckboxElement,
   type IElement,
@@ -37,8 +38,8 @@ test("the kind gives the type of an element", () => {
     page.getElements("buton");
     // @ts-expect-error: a page has only one body
     page.createElement("body");
-    // @ts-expect-error: a button has no value
-    expectTypeOf(page.getElement("button", { id: "a" }).value);
+    // @ts-expect-error: a button isn't checked
+    expectTypeOf(page.getElement("button", { id: "a" }).checked);
     // @ts-expect-error: a text field isn't checked
     expectTypeOf(page.getElement("input", { id: "a" }).checked);
     // @ts-expect-error: a checkbox has no text value
@@ -191,6 +192,52 @@ test("a selector with a mistake doesn't compile", () => {
     page.body.closest("ul#a");
     // @ts-expect-error: a list has no value
     expectTypeOf(page.getElement("ul#a").value);
+  });
+});
+
+test("the kind gives the properties of an element", () => {
+  check((page, manual) => {
+    const [link] = page.getElements("a");
+    expectTypeOf([link.href, link.target, link.rel, link.download]).toEqualTypeOf<string[]>();
+    expectTypeOf(page.getElement("img#a").src).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("label#a").htmlFor).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("textarea#a").readOnly).toEqualTypeOf<boolean>();
+    expectTypeOf(page.getElements("input, select")[0].required).toEqualTypeOf<boolean>();
+    expectTypeOf(page.body.title).toEqualTypeOf<string>();
+    expectTypeOf(manual.getElement("a#b").rel).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("input#a").min).toEqualTypeOf<string>();
+    expectTypeOf(page.getElement("form#a").noValidate).toEqualTypeOf<boolean>();
+    expectTypeOf(page.getElements("details, dialog")[0].open).toEqualTypeOf<boolean>();
+    expectTypeOf(page.getElements("audio, video")[0].loop).toEqualTypeOf<boolean>();
+    expectTypeOf(page.createElement("video").poster).toEqualTypeOf<string>();
+    const item = page.getElement("li#a");
+    expectTypeOf(item.ariaExpanded).toEqualTypeOf<boolean>();
+    expectTypeOf(item.ariaChecked).toEqualTypeOf<boolean | "mixed">();
+    expectTypeOf(item.ariaLevel).toEqualTypeOf<number | undefined>();
+    expectTypeOf(item.ariaLabel).toEqualTypeOf<string>();
+    expectTypeOf(item.role).toEqualTypeOf<AriaRole | undefined>();
+    item.role = "doc-chapter";
+    // @ts-expect-error: a boolean, not the text of the attribute
+    item.ariaExpanded = "true";
+    // @ts-expect-error: a typo
+    item.ariaSort = "ascendin";
+    // @ts-expect-error: a typo
+    item.role = "buton";
+    // @ts-expect-error: a sound has no image
+    page.createElement("audio").poster = "/a.png";
+    // @ts-expect-error: a checkbox has no pattern
+    page.getElement("checkbox#a").pattern = "a";
+    // @ts-expect-error: a typo
+    link.rell = "noopener";
+    // @ts-expect-error: a list item has no address
+    page.createElement("li").href = "/";
+    // @ts-expect-error: a boolean
+    page.getElement("input#a").required = "";
+    // @ts-expect-error: a list has no placeholder
+    page.getElement("select#a").placeholder = "a";
+    // @ts-expect-error: a checkbox can't be read-only
+    page.getElement("checkbox#a").readOnly = true;
+    link.setAttribute("tooltip", "any name");
   });
 });
 

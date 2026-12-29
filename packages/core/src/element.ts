@@ -1,3 +1,4 @@
+import { defineAttributes } from "./attributes.ts";
 import { createClassList } from "./class-list.ts";
 import type { IDomCheckableElement, IDomElement, IDomValueElement } from "./dom.ts";
 import { ElementEventReceiver, type IEventContext } from "./event-receiver.ts";
@@ -44,11 +45,18 @@ function assertKeepsKind(
   }
 }
 
+const readValue = (dom: IDomValueElement): string => dom.value;
+
+function writeValue(dom: IDomValueElement, value: string): void {
+  assertString("The value", value);
+  dom.value = value;
+}
+
 /** An element of any kind, on the DOM's. */
 class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEventReceiver {
   readonly kind: ElementKind;
   readonly classList: IClassList;
-  protected readonly dom: TDom;
+  readonly dom: TDom;
   readonly #context: IElementContext;
 
   constructor(kind: ElementKind, dom: TDom, context: IElementContext) {
@@ -59,15 +67,6 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
     this.#context = context;
     // Test runners print elements: these two would show the whole page.
     Object.defineProperty(this, "dom", { enumerable: false });
-  }
-
-  get id(): string {
-    return this.dom.getAttribute("id") ?? "";
-  }
-
-  set id(id: string) {
-    assertString("The id", id);
-    this.dom.setAttribute("id", id);
   }
 
   get textContent(): string {
@@ -129,29 +128,28 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
   }
 }
 
-class ButtonElement<TDom extends IDomElement = IDomElement> extends WebPageElement<TDom> {
-  get disabled(): boolean {
-    return this.dom.getAttribute("disabled") !== null;
-  }
-
-  set disabled(disabled: boolean) {
-    if (disabled) this.dom.setAttribute("disabled", "");
-    else this.dom.removeAttribute("disabled");
-  }
-}
-
-class ValueElement extends ButtonElement<IDomValueElement> {
+class ValueElement extends WebPageElement<IDomValueElement> {
   get value(): string {
-    return this.dom.value;
+    return readValue(this.dom);
   }
 
   set value(value: string) {
-    assertString("The value", value);
-    this.dom.value = value;
+    writeValue(this.dom, value);
   }
 }
 
-class CheckboxElement extends ButtonElement<IDomCheckableElement> {
+class OptionElement extends ValueElement {
+  get label(): string {
+    return this.dom.getAttribute("label") || this.dom.textContent!.trim().replace(/\s+/g, " ");
+  }
+
+  set label(label: string) {
+    assertString("The label", label);
+    this.dom.setAttribute("label", label);
+  }
+}
+
+class CheckboxElement extends WebPageElement<IDomCheckableElement> {
   get checked(): boolean {
     return this.dom.checked;
   }
@@ -163,28 +161,39 @@ class CheckboxElement extends ButtonElement<IDomCheckableElement> {
 
 class RadioElement extends CheckboxElement {
   get value(): string {
-    return this.dom.value;
+    return readValue(this.dom);
   }
 
   set value(value: string) {
-    assertString("The value", value);
-    this.dom.value = value;
+    writeValue(this.dom, value);
   }
 }
 
 /** Takes the DOM's element of its kind. */
 type ElementClass = new (kind: ElementKind, dom: never, context: IElementContext) => WebPageElement;
 
-/** The classes of the kinds that have more than the others. */
-const CLASSES: Readonly<Partial<Record<ElementKind, ElementClass>>> = {
-  button: ButtonElement,
+/** The classes of the kinds that have more than attributes. */
+const BASES: Readonly<Partial<Record<ElementKind, ElementClass>>> = {
   checkbox: CheckboxElement,
   input: ValueElement,
-  option: ValueElement,
+  option: OptionElement,
   radio: RadioElement,
   select: ValueElement,
   textarea: ValueElement,
 };
+
+const classes = new Map<ElementKind, ElementClass>();
+
+/** The class of a kind, with a property for each of its attributes: made when it is needed. */
+function classOf(kind: ElementKind): ElementClass {
+  let known = classes.get(kind);
+  if (known === undefined) {
+    known = class extends (BASES[kind] ?? WebPageElement) {};
+    defineAttributes(known.prototype as WebPageElement, kind);
+    classes.set(kind, known);
+  }
+  return known;
+}
 
 /** Our element for `dom`, which is of this kind. */
 export function createElement(
@@ -192,6 +201,6 @@ export function createElement(
   dom: IDomElement,
   context: IElementContext,
 ): AnyElement {
-  const Class = CLASSES[kind] ?? WebPageElement;
+  const Class = classOf(kind);
   return new Class(kind, dom as never, context) as unknown as AnyElement;
 }
