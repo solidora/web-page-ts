@@ -281,15 +281,20 @@ The usual attributes are properties, typed by the kind. One that is missing is a
 
 Addresses, such as `href`, `src` or `action`, are what is written, e.g. `"/help"`: the DOM gives the whole address instead. `autocomplete` is also what is written, where the DOM ignores a value that it doesn't know.
 
-Every element also has `role` and the ARIA attributes, such as `ariaLabel` for `aria-label`. They are texts, or `undefined` when missing, which isn't the same as `"false"`:
+Every element also has `role` and the ARIA attributes, such as `ariaLabel` for `aria-label`, with exact types:
 
 ```typescript
 const menu = page.getElement("button#menu");
-menu.ariaExpanded = "true"; // a boolean doesn't compile
-menu.ariaExpanded = undefined; // removes it
+menu.ariaExpanded = !menu.ariaExpanded; // a boolean, where the DOM has "true" or "false"
+menu.ariaHasPopup = "menu"; // boolean | "menu" | "listbox" | "tree" | "grid" | "dialog"
+menu.ariaLevel = 2; // number | undefined
+menu.ariaSort = "ascendin"; // doesn't compile
 ```
 
-Those that contain ids, such as `aria-controls`, have no property: use `setAttribute`.
+- One that is missing, or that has a wrong value, is `false` if it can be a boolean, an empty text if it is a text, and `undefined` otherwise. Setting `undefined` removes it.
+- Setting `false` writes `"false"`: `aria-expanded="false"` says that something is closed, and no `aria-expanded` that there is nothing to open. Use `getAttribute` to tell them apart.
+- For `ariaCurrent` and `ariaInvalid`, a wrong value is `true`, as in the ARIA standard.
+- Those that contain ids, such as `aria-controls`, and several roles or `aria-relevant` values together, need `setAttribute`.
 
 For any other attribute, yours included, use `getAttribute`, `setAttribute` and `removeAttribute`. They accept any name, so a typo compiles:
 

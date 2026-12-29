@@ -10,6 +10,7 @@ import {
 import {
   createWebPageProvider,
   type AnyElement,
+  type AriaRole,
   type IButtonElement,
   type ICheckboxElement,
   type IElement,
@@ -209,9 +210,19 @@ test("the kind gives the properties of an element", () => {
     expectTypeOf(page.getElements("details, dialog")[0].open).toEqualTypeOf<boolean>();
     expectTypeOf(page.getElements("audio, video")[0].loop).toEqualTypeOf<boolean>();
     expectTypeOf(page.createElement("video").poster).toEqualTypeOf<string>();
-    expectTypeOf(page.getElement("li#a").ariaExpanded).toEqualTypeOf<string | undefined>();
-    // @ts-expect-error: the DOM only has texts here
-    page.getElement("li#a").ariaExpanded = true;
+    const item = page.getElement("li#a");
+    expectTypeOf(item.ariaExpanded).toEqualTypeOf<boolean>();
+    expectTypeOf(item.ariaChecked).toEqualTypeOf<boolean | "mixed">();
+    expectTypeOf(item.ariaLevel).toEqualTypeOf<number | undefined>();
+    expectTypeOf(item.ariaLabel).toEqualTypeOf<string>();
+    expectTypeOf(item.role).toEqualTypeOf<AriaRole | undefined>();
+    item.role = "doc-chapter";
+    // @ts-expect-error: a boolean, not the text of the attribute
+    item.ariaExpanded = "true";
+    // @ts-expect-error: a typo
+    item.ariaSort = "ascendin";
+    // @ts-expect-error: a typo
+    item.role = "buton";
     // @ts-expect-error: a sound has no image
     page.createElement("audio").poster = "/a.png";
     // @ts-expect-error: a checkbox has no pattern

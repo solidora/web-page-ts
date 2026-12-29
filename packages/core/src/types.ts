@@ -1,3 +1,4 @@
+import type { AriaRole } from "./aria-roles.ts";
 import type { PlainElementKind } from "./kinds.ts";
 import type { ElementIdSelector, ElementSelector, SelectedKind } from "./selector-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
@@ -155,99 +156,103 @@ export interface IElementsGetter {
 }
 
 /**
- * What an element says to assistive tools, such as screen readers. Every value is a text, even
- * `"true"` or `"2"`. Each property is `undefined` when the element doesn't have the attribute, which
- * isn't the same as `"false"`. Setting `undefined` removes it.
+ * What an element says to assistive tools, such as screen readers. When the element doesn't have the
+ * attribute, or has a wrong value, a boolean is `false`, a text is empty, and the rest is
+ * `undefined`. Setting `undefined` removes it. A boolean that is set to `false` is written: for
+ * `ariaExpanded`, "closed" isn't the same as "nothing to open", which `getAttribute` can tell.
  */
 export interface IAriaAttributes {
-  /** What it is for assistive tools, e.g. `"menu"`, when its kind doesn't say it. */
-  role: string | undefined;
+  /**
+   * What it is for assistive tools, e.g. `"menu"`, when its kind doesn't say it.
+   * For several, use `setAttribute`.
+   */
+  role: AriaRole | undefined;
   /** Whether a change is read with all that is around it. */
-  ariaAtomic: string | undefined;
+  ariaAtomic: boolean;
   /** How a field suggests the end of what the user writes, e.g. `"list"`. */
-  ariaAutoComplete: string | undefined;
+  ariaAutoComplete: "inline" | "list" | "both" | "none" | undefined;
   /** Its name, in braille. */
-  ariaBrailleLabel: string | undefined;
+  ariaBrailleLabel: string;
   /** What it is, in braille. */
-  ariaBrailleRoleDescription: string | undefined;
+  ariaBrailleRoleDescription: string;
   /** Whether it is still changing. */
-  ariaBusy: string | undefined;
-  /** Whether it is checked: `"true"`, `"false"` or `"mixed"`. */
-  ariaChecked: string | undefined;
+  ariaBusy: boolean;
+  /** Whether it is checked. `"mixed"` is for a part of what it stands for. */
+  ariaChecked: boolean | "mixed";
   /** How many columns the whole table has. */
-  ariaColCount: string | undefined;
+  ariaColCount: number | undefined;
   /** Its column in the whole table. */
-  ariaColIndex: string | undefined;
+  ariaColIndex: number | undefined;
   /** Its column, as a text. */
-  ariaColIndexText: string | undefined;
+  ariaColIndexText: string;
   /** How many columns it takes. */
-  ariaColSpan: string | undefined;
+  ariaColSpan: number | undefined;
   /** Whether it is the current one, e.g. `"page"` for a link. */
-  ariaCurrent: string | undefined;
+  ariaCurrent: boolean | "page" | "step" | "location" | "date" | "time";
   /** What describes it. */
-  ariaDescription: string | undefined;
+  ariaDescription: string;
   /** Whether the user can't use it. Unlike `disabled`, it doesn't prevent anything. */
-  ariaDisabled: string | undefined;
+  ariaDisabled: boolean;
   /** Whether what it opens is open. */
-  ariaExpanded: string | undefined;
-  /** What it opens, e.g. `"menu"`. */
-  ariaHasPopup: string | undefined;
+  ariaExpanded: boolean;
+  /** What it opens, e.g. `"menu"`. `true` is a menu too. */
+  ariaHasPopup: boolean | "menu" | "listbox" | "tree" | "grid" | "dialog";
   /** Whether assistive tools ignore it. */
-  ariaHidden: string | undefined;
+  ariaHidden: boolean;
   /** Whether its value is wrong, or how, e.g. `"spelling"`. */
-  ariaInvalid: string | undefined;
+  ariaInvalid: boolean | "grammar" | "spelling";
   /** The shortcuts to it, e.g. `"Control+S"`. */
-  ariaKeyShortcuts: string | undefined;
+  ariaKeyShortcuts: string;
   /** Its name, when no text on the page gives it. */
-  ariaLabel: string | undefined;
+  ariaLabel: string;
   /** Its level, e.g. of a title. */
-  ariaLevel: string | undefined;
+  ariaLevel: number | undefined;
   /** How soon its changes are read, e.g. `"polite"`. */
-  ariaLive: string | undefined;
+  ariaLive: "assertive" | "polite" | "off" | undefined;
   /** Whether the user can only use it while it is open. */
-  ariaModal: string | undefined;
+  ariaModal: boolean;
   /** Whether it takes several lines. */
-  ariaMultiLine: string | undefined;
+  ariaMultiLine: boolean;
   /** Whether several of its items can be selected. */
-  ariaMultiSelectable: string | undefined;
+  ariaMultiSelectable: boolean;
   /** `"horizontal"` or `"vertical"`. */
-  ariaOrientation: string | undefined;
+  ariaOrientation: "horizontal" | "vertical" | undefined;
   /** An example of what to write in it. */
-  ariaPlaceholder: string | undefined;
+  ariaPlaceholder: string;
   /** Its place in the whole list. */
-  ariaPosInSet: string | undefined;
-  /** Whether it is pressed: `"true"`, `"false"` or `"mixed"`. */
-  ariaPressed: string | undefined;
+  ariaPosInSet: number | undefined;
+  /** Whether it is pressed. `"mixed"` is for a part of what it stands for. */
+  ariaPressed: boolean | "mixed";
   /** Whether the user can't change its value. */
-  ariaReadOnly: string | undefined;
-  /** Which of its changes are read, e.g. `"additions"`. */
-  ariaRelevant: string | undefined;
+  ariaReadOnly: boolean;
+  /** Which of its changes are read, e.g. `"additions"`. For others together, use `setAttribute`. */
+  ariaRelevant: "additions" | "removals" | "text" | "all" | "additions text" | undefined;
   /** Whether it needs a value. */
-  ariaRequired: string | undefined;
+  ariaRequired: boolean;
   /** What it is, in words. */
-  ariaRoleDescription: string | undefined;
+  ariaRoleDescription: string;
   /** How many rows the whole table has. */
-  ariaRowCount: string | undefined;
+  ariaRowCount: number | undefined;
   /** Its row in the whole table. */
-  ariaRowIndex: string | undefined;
+  ariaRowIndex: number | undefined;
   /** Its row, as a text. */
-  ariaRowIndexText: string | undefined;
+  ariaRowIndexText: string;
   /** How many rows it takes. */
-  ariaRowSpan: string | undefined;
+  ariaRowSpan: number | undefined;
   /** Whether it is selected. */
-  ariaSelected: string | undefined;
+  ariaSelected: boolean;
   /** How many items the whole list has. */
-  ariaSetSize: string | undefined;
+  ariaSetSize: number | undefined;
   /** How it is sorted, e.g. `"ascending"`. */
-  ariaSort: string | undefined;
+  ariaSort: "ascending" | "descending" | "none" | "other" | undefined;
   /** The highest value. */
-  ariaValueMax: string | undefined;
+  ariaValueMax: number | undefined;
   /** The lowest value. */
-  ariaValueMin: string | undefined;
+  ariaValueMin: number | undefined;
   /** Its value. */
-  ariaValueNow: string | undefined;
+  ariaValueNow: number | undefined;
   /** Its value, as a text. */
-  ariaValueText: string | undefined;
+  ariaValueText: string;
 }
 
 /** An element of the page: the same object each time, so `===` compares two elements. */

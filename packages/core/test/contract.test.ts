@@ -1,3 +1,4 @@
+import { ARIA_ROLES } from "../src/aria-roles.ts";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createWebPageProvider as createDeterministic } from "../src/deterministic.ts";
 import {
@@ -674,67 +675,168 @@ describe.each(modes)("%s page", (_, create) => {
       expect(element[property]).toBe(true);
     });
 
+    type AnyAria = IElement & Record<string, unknown>;
+
+    /** What reading the property gives for each text of the attribute. */
+    const readAll = (property: string, attribute: string, texts: readonly string[]): unknown[] => {
+      const element = page.createElement("li") as AnyAria;
+      return texts.map((text) => {
+        element.setAttribute(attribute, text);
+        return element[property];
+      });
+    };
+
+    /** What the attribute is once the property is set to each value. */
+    const writeAll = (property: string, attribute: string, values: readonly unknown[]) => {
+      const element = page.createElement("li") as AnyAria;
+      return values.map((value) => {
+        element[property] = value;
+        return element.getAttribute(attribute);
+      });
+    };
+
+    const errorOf = (property: string, value: unknown) => () =>
+      ((page.createElement("li") as AnyAria)[property] = value);
+
     it.each([
-      ["role", "role"],
-      ["ariaAtomic", "aria-atomic"],
-      ["ariaAutoComplete", "aria-autocomplete"],
-      ["ariaBrailleLabel", "aria-braillelabel"],
-      ["ariaBrailleRoleDescription", "aria-brailleroledescription"],
-      ["ariaBusy", "aria-busy"],
-      ["ariaChecked", "aria-checked"],
-      ["ariaColCount", "aria-colcount"],
-      ["ariaColIndex", "aria-colindex"],
-      ["ariaColIndexText", "aria-colindextext"],
-      ["ariaColSpan", "aria-colspan"],
-      ["ariaCurrent", "aria-current"],
-      ["ariaDescription", "aria-description"],
-      ["ariaDisabled", "aria-disabled"],
-      ["ariaExpanded", "aria-expanded"],
-      ["ariaHasPopup", "aria-haspopup"],
-      ["ariaHidden", "aria-hidden"],
-      ["ariaInvalid", "aria-invalid"],
-      ["ariaKeyShortcuts", "aria-keyshortcuts"],
-      ["ariaLabel", "aria-label"],
-      ["ariaLevel", "aria-level"],
-      ["ariaLive", "aria-live"],
-      ["ariaModal", "aria-modal"],
-      ["ariaMultiLine", "aria-multiline"],
-      ["ariaMultiSelectable", "aria-multiselectable"],
-      ["ariaOrientation", "aria-orientation"],
-      ["ariaPlaceholder", "aria-placeholder"],
-      ["ariaPosInSet", "aria-posinset"],
-      ["ariaPressed", "aria-pressed"],
-      ["ariaReadOnly", "aria-readonly"],
-      ["ariaRelevant", "aria-relevant"],
-      ["ariaRequired", "aria-required"],
-      ["ariaRoleDescription", "aria-roledescription"],
-      ["ariaRowCount", "aria-rowcount"],
-      ["ariaRowIndex", "aria-rowindex"],
-      ["ariaRowIndexText", "aria-rowindextext"],
-      ["ariaRowSpan", "aria-rowspan"],
-      ["ariaSelected", "aria-selected"],
-      ["ariaSetSize", "aria-setsize"],
-      ["ariaSort", "aria-sort"],
-      ["ariaValueMax", "aria-valuemax"],
-      ["ariaValueMin", "aria-valuemin"],
-      ["ariaValueNow", "aria-valuenow"],
-      ["ariaValueText", "aria-valuetext"],
-    ] as const)("reads, changes and removes %s", (property, attribute) => {
-      const element = page.createElement("li");
-      expect(element[property]).toBeUndefined();
-      element.setAttribute(attribute, "false");
-      expect(element[property]).toBe("false");
-      element[property] = "true";
-      expect(element.getAttribute(attribute)).toBe("true");
-      element[property] = "";
-      expect(element[property]).toBe("");
-      for (const wrong of [true, null]) {
-        expect(() => (element[property] = wrong as never)).toThrow(
-          new TypeError(`The ${property} must be a string, not ${wrong}`),
+      ["ariaAtomic", "aria-atomic", []],
+      ["ariaBusy", "aria-busy", []],
+      ["ariaChecked", "aria-checked", ["mixed"]],
+      ["ariaCurrent", "aria-current", ["page", "step", "location", "date", "time"]],
+      ["ariaDisabled", "aria-disabled", []],
+      ["ariaExpanded", "aria-expanded", []],
+      ["ariaHasPopup", "aria-haspopup", ["menu", "listbox", "tree", "grid", "dialog"]],
+      ["ariaHidden", "aria-hidden", []],
+      ["ariaInvalid", "aria-invalid", ["grammar", "spelling"]],
+      ["ariaModal", "aria-modal", []],
+      ["ariaMultiLine", "aria-multiline", []],
+      ["ariaMultiSelectable", "aria-multiselectable", []],
+      ["ariaPressed", "aria-pressed", ["mixed"]],
+      ["ariaReadOnly", "aria-readonly", []],
+      ["ariaRequired", "aria-required", []],
+      ["ariaSelected", "aria-selected", []],
+    ])("has the boolean %s", (property, attribute, choices) => {
+      expect((page.createElement("li") as AnyAria)[property]).toBe(false);
+      expect(readAll(property, attribute, ["true", "TRUE", "false", "", "undefined"])).toEqual([
+        true,
+        true,
+        false,
+        false,
+        false,
+      ]);
+      expect(readAll(property, attribute, choices)).toEqual(choices);
+      const isOpen = ["ariaCurrent", "ariaInvalid"].includes(property);
+      expect(readAll(property, attribute, ["other", "FALSE"])).toEqual([isOpen, false]);
+      expect(writeAll(property, attribute, [true, false, ...choices])).toEqual([
+        "true",
+        "false",
+        ...choices,
+      ]);
+      const expected = ["true", "false", ...choices.map((choice) => `"${choice}"`)].join(", ");
+      for (const [value, text] of [
+        ["other", '"other"'],
+        ["true", '"true"'],
+        [undefined, "undefined"],
+        [1, "1"],
+      ]) {
+        expect(errorOf(property as string, value)).toThrow(
+          new TypeError(`The ${property} must be one of ${expected}, not ${text}`),
         );
       }
-      element[property] = undefined;
-      expect(element.getAttribute(attribute)).toBeUndefined();
+    });
+
+    it.each([
+      ["ariaAutoComplete", "aria-autocomplete", ["inline", "list", "both", "none"]],
+      ["ariaLive", "aria-live", ["assertive", "polite", "off"]],
+      ["ariaOrientation", "aria-orientation", ["horizontal", "vertical"]],
+      ["ariaRelevant", "aria-relevant", ["additions", "removals", "text", "all", "additions text"]],
+      ["ariaSort", "aria-sort", ["ascending", "descending", "none", "other"]],
+    ])("has the choices of %s", (property, attribute, choices) => {
+      expect((page.createElement("li") as AnyAria)[property]).toBeUndefined();
+      expect(readAll(property, attribute, choices)).toEqual(choices);
+      expect(readAll(property, attribute, [choices[0].toUpperCase(), "wrong", ""])).toEqual([
+        choices[0],
+        undefined,
+        undefined,
+      ]);
+      const values = [...choices, undefined];
+      expect(writeAll(property, attribute, values)).toEqual(values);
+      const expected = choices.map((choice) => `"${choice}"`).join(", ");
+      expect(errorOf(property, true)).toThrow(
+        new TypeError(`The ${property} must be one of ${expected}, undefined, not true`),
+      );
+    });
+
+    it.each([
+      ["ariaColCount", "aria-colcount", false],
+      ["ariaColIndex", "aria-colindex", false],
+      ["ariaColSpan", "aria-colspan", false],
+      ["ariaLevel", "aria-level", false],
+      ["ariaPosInSet", "aria-posinset", false],
+      ["ariaRowCount", "aria-rowcount", false],
+      ["ariaRowIndex", "aria-rowindex", false],
+      ["ariaRowSpan", "aria-rowspan", false],
+      ["ariaSetSize", "aria-setsize", false],
+      ["ariaValueMax", "aria-valuemax", true],
+      ["ariaValueMin", "aria-valuemin", true],
+      ["ariaValueNow", "aria-valuenow", true],
+    ])("has the number %s", (property, attribute, hasDecimals) => {
+      expect((page.createElement("li") as AnyAria)[property]).toBeUndefined();
+      expect(readAll(property, attribute, ["2", " 0 ", "-1", "", " ", "x", "1.5"])).toEqual([
+        2,
+        0,
+        -1,
+        undefined,
+        undefined,
+        undefined,
+        hasDecimals ? 1.5 : undefined,
+      ]);
+      expect(writeAll(property, attribute, [3, undefined, -1])).toEqual(["3", undefined, "-1"]);
+      const expected = hasDecimals ? "a number" : "a whole number";
+      for (const [value, text] of [
+        ["2", '"2"'],
+        [Number.NaN, "NaN"],
+      ]) {
+        expect(errorOf(property as string, value)).toThrow(
+          new TypeError(`The ${property} must be ${expected} or undefined, not ${text}`),
+        );
+      }
+      if (!hasDecimals) expect(errorOf(property, 1.5)).toThrow(TypeError);
+    });
+
+    it.each([
+      ["ariaBrailleLabel", "aria-braillelabel"],
+      ["ariaBrailleRoleDescription", "aria-brailleroledescription"],
+      ["ariaColIndexText", "aria-colindextext"],
+      ["ariaDescription", "aria-description"],
+      ["ariaKeyShortcuts", "aria-keyshortcuts"],
+      ["ariaLabel", "aria-label"],
+      ["ariaPlaceholder", "aria-placeholder"],
+      ["ariaRoleDescription", "aria-roledescription"],
+      ["ariaRowIndexText", "aria-rowindextext"],
+      ["ariaValueText", "aria-valuetext"],
+    ])("has the text %s", (property, attribute) => {
+      expect((page.createElement("li") as AnyAria)[property]).toBe("");
+      expect(readAll(property, attribute, ["É x", ""])).toEqual(["É x", ""]);
+      expect(writeAll(property, attribute, ["a", ""])).toEqual(["a", ""]);
+      expect(errorOf(property, undefined)).toThrow(
+        new TypeError(`The ${property} must be a string, not undefined`),
+      );
+    });
+
+    it("has every role of the standard", () => {
+      expect(page.createElement("li").role).toBeUndefined();
+      expect(ARIA_ROLES).toHaveLength(127);
+      expect(readAll("role", "role", ARIA_ROLES)).toEqual(ARIA_ROLES);
+      expect(readAll("role", "role", ["Menu", "none presentation", "x"])).toEqual([
+        "menu",
+        undefined,
+        undefined,
+      ]);
+      expect(writeAll("role", "role", ["tab", undefined])).toEqual(["tab", undefined]);
+      expect(errorOf("role", "x")).toThrow(
+        new TypeError('The role must be a role of the ARIA standard or undefined, not "x"'),
+      );
     });
 
     it("has a property only on the kinds that need it", () => {
