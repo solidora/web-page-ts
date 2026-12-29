@@ -9,6 +9,7 @@ import type {
   ElementKind,
   IClassList,
   IElementFilter,
+  SelectableElements,
   WebPageElements,
 } from "./types.ts";
 import { assertName, assertString } from "./validation.ts";
@@ -122,7 +123,7 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
   ): readonly WebPageElements[K][];
   getElements<S extends string>(
     selector: ElementSelector<S>,
-  ): readonly WebPageElements[SelectedKind<S>][];
+  ): readonly SelectableElements[SelectedKind<S>][];
   getElements(selector: string, filter?: IElementFilter): readonly AnyElement[] {
     return this.#context.elementsIn(this.dom, selector, filter);
   }

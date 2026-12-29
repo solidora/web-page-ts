@@ -3,12 +3,19 @@ import type { IDomDocument, IDomElement, IDomEvent } from "./dom.ts";
 import { createElement, type IElementContext } from "./element.ts";
 import { EventReceiver } from "./event-receiver.ts";
 import { kindOf, tagNameOf } from "./kinds.ts";
-import { assertKind, isSelected, readFilter, readIdSelector, readSelectors } from "./selector.ts";
+import {
+  assertKind,
+  isSelected,
+  readFilter,
+  readIdSelector,
+  readNewKind,
+  readSelectors,
+} from "./selector.ts";
 import type {
   AnyElement,
-  CreatableElementKind,
   ElementKind,
   IElement,
+  IElementCreator,
   IElementFilter,
   IElementGetter,
   IElementsGetter,
@@ -31,12 +38,32 @@ const origins = new WeakMap<
   { readonly dom: IDomElement; readonly document: IDomDocument }
 >();
 
-function readKindAndId(kind: unknown, by: unknown): readonly [kind: ElementKind, id: string] {
+function readKindAndId(kind: unknown, by: unknown): ReturnType<typeof readIdSelector> {
   assertKind(kind);
   assertObject("What to find", by);
   const { id } = by as { readonly id?: unknown };
   assertName("The id", id);
-  return [kind, id];
+  return [kind, undefined, id];
+}
+
+/** @throws {Error} If `dom` isn't of this kind. */
+function assertHasKind(dom: IDomElement, kind: ElementKind, id: string): void {
+  const found = kindOf(dom);
+  if (found === kind) return;
+  const actual =
+    found === undefined
+      ? `is a <${dom.localName}>, which has no kind`
+      : `is of the kind ${describe(found)}, not ${describe(kind)}`;
+  throw new Error(`The element ${describe(id)} ${actual}`);
+}
+
+/** @throws {Error} If `dom` isn't of this type, when there is one. */
+function assertHasType(dom: IDomElement, type: string | undefined, id: string): void {
+  const actual = dom.getAttribute("type") ?? undefined;
+  if (type === undefined || actual === type) return;
+  throw new Error(
+    `The element ${describe(id)} is an input of the type ${describe(actual)}, not ${describe(type)}`,
+  );
 }
 
 const isElement = (node: unknown): node is IDomElement =>
@@ -160,29 +187,23 @@ export class WebPage extends EventReceiver implements IWebPageProvider {
   }
 
   readonly getElement = ((selector: string, by?: unknown): AnyElement => {
-    const [kind, id] = by === undefined ? readIdSelector(selector) : readKindAndId(selector, by);
+    const [kind, type, id] =
+      by === undefined ? readIdSelector(selector) : readKindAndId(selector, by);
     const dom = this.#document.getElementById(id);
     if (dom === null) throw new Error(`The page has no ${kind} with the id ${describe(id)}`);
-    const found = kindOf(dom);
-    if (found !== kind) {
-      const actual =
-        found === undefined
-          ? `is a <${dom.localName}>, which has no kind`
-          : `is of the kind ${describe(found)}, not ${describe(kind)}`;
-      throw new Error(`The element ${describe(id)} ${actual}`);
-    }
+    assertHasKind(dom, kind, id);
+    assertHasType(dom, type, id);
     return this.#elements.of(kind, dom);
   }) as IElementGetter["getElement"];
 
   readonly getElements = ((selector: string, filter?: IElementFilter): readonly AnyElement[] =>
     this.#elements.elementsIn(this.#document, selector, filter)) as IElementsGetter["getElements"];
 
-  readonly createElement = <K extends CreatableElementKind>(kind: K): WebPageElements[K] => {
-    assertKind(kind);
-    if ((kind as ElementKind) === "body") throw new TypeError("A page has only one body");
-    const name = tagNameOf(kind);
-    const dom = this.#document.createElement(name);
-    if (name !== kind) dom.setAttribute("type", kind);
+  readonly createElement = ((newKind: unknown): AnyElement => {
+    const [kind, type] = readNewKind(newKind);
+    if (kind === "body") throw new TypeError("A page has only one body");
+    const dom = this.#document.createElement(tagNameOf(kind));
+    if (type !== undefined) dom.setAttribute("type", type);
     return this.#elements.of(kind, dom);
-  };
+  }) as IElementCreator["createElement"];
 }

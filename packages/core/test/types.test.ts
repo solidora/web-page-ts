@@ -11,10 +11,13 @@ import {
   createWebPageProvider,
   type AnyElement,
   type AriaRole,
+  type DateText,
   type IButtonElement,
   type ICheckboxElement,
   type IElement,
   type IInputElement,
+  type InputLimit,
+  type InputType,
   type IPointerEventReceiver,
   type IWebPageProvider,
   type Shortcut,
@@ -103,6 +106,85 @@ test("the last part of a selector gives the type of an element", () => {
     expectTypeOf(manual.getElement("input#a").user).toEqualTypeOf<ITextFieldUser>();
     expectTypeOf(manual.getElements("form select.a")[0].user).toEqualTypeOf<ISelectUser>();
     expectTypeOf(manual.body.getElements("form > input")[0].user).toEqualTypeOf<ITextFieldUser>();
+  });
+});
+
+test("a selector gives the type of an input", () => {
+  check((page, manual) => {
+    const id = String(Math.random());
+    const age = page.getElement("input#age[type='number']");
+    expectTypeOf(age).toEqualTypeOf<IInputElement<"number">>();
+    expectTypeOf(age).toExtend<IInputElement>();
+    expectTypeOf(age.min).toEqualTypeOf<number | undefined>();
+    expectTypeOf(age.type).toEqualTypeOf<"number">();
+    expectTypeOf(page.getElement('input#a[type="range"]').max).toEqualTypeOf<number | undefined>();
+    const day = page.getElement(`input#a-${id}[type='date']`);
+    expectTypeOf(day.min).toEqualTypeOf<DateText | undefined>();
+    day.min = "2030-01-31";
+    // @ts-expect-error: a month
+    day.min = "2030-01";
+    // @ts-expect-error: a number
+    day.min = 18;
+    // @ts-expect-error: a date
+    age.min = "2030-01-31";
+    expectTypeOf(page.getElements("form input.a[required][type='month']")).toEqualTypeOf<
+      readonly IInputElement<"month">[]
+    >();
+    expectTypeOf(page.getElements("input[type='week'], input[type='time'], ul")).toEqualTypeOf<
+      readonly (IInputElement<"week"> | IInputElement<"time"> | IElement<"ul">)[]
+    >();
+    expectTypeOf(page.getElements("input:not([type='date'])")).toEqualTypeOf<
+      readonly IInputElement[]
+    >();
+    expectTypeOf(page.getElements("input[type^='date']")).toEqualTypeOf<readonly IInputElement[]>();
+    expectTypeOf(page.getElements("input[type='other']")).toEqualTypeOf<readonly IInputElement[]>();
+    expectTypeOf(page.getElements("form[a='input[type=\"date\"]'] > input")).toEqualTypeOf<
+      readonly IInputElement[]
+    >();
+    expectTypeOf(page.getElements("button[type='reset']")).toEqualTypeOf<
+      readonly IButtonElement[]
+    >();
+    expectTypeOf(page.createElement("input[type='datetime-local']")).toEqualTypeOf<
+      IInputElement<"datetime-local">
+    >();
+    expectTypeOf(page.createElement('input[type="date"]').max).toEqualTypeOf<
+      DateText | undefined
+    >();
+    expectTypeOf(manual.getElement("input#a[type='number']").user).toEqualTypeOf<ITextFieldUser>();
+    expectTypeOf(manual.getElement("input#a[type='number']").min).toEqualTypeOf<
+      number | undefined
+    >();
+    expectTypeOf(manual.createElement("input[type='number']").min).toEqualTypeOf<
+      number | undefined
+    >();
+    createDeterministic().asManual((options) =>
+      options.withInitialBody((body) =>
+        body
+          .withElement("input[type='number']", { id: "age", value: "18" })
+          // @ts-expect-error: an unknown type
+          .withElement("input[type='nomber']"),
+      ),
+    );
+    // @ts-expect-error: an unknown type
+    page.getElement("input#a[type='nomber']");
+    // @ts-expect-error: two different quotes
+    page.getElement("input#a[type='number\"]");
+    // @ts-expect-error: the id is missing
+    page.getElement("input[type='number']");
+    // @ts-expect-error: only the type
+    page.getElement("input#a[name='b']");
+    // @ts-expect-error: only for an input
+    page.getElement("button#a[type='reset']");
+    // @ts-expect-error: "checkbox" is a kind
+    page.getElement("input#a[type='checkbox']");
+    // @ts-expect-error: "checkbox" is a kind
+    page.getElements("form input[type='checkbox']");
+    // @ts-expect-error: "radio" is a kind
+    page.createElement("input[type='radio']");
+    // @ts-expect-error: only the type
+    page.createElement("input#a[type='number']");
+    // @ts-expect-error: two different quotes
+    page.getElements("input[title='a\"]");
   });
 });
 
@@ -205,7 +287,29 @@ test("the kind gives the properties of an element", () => {
     expectTypeOf(page.getElements("input, select")[0].required).toEqualTypeOf<boolean>();
     expectTypeOf(page.body.title).toEqualTypeOf<string>();
     expectTypeOf(manual.getElement("a#b").rel).toEqualTypeOf<string>();
-    expectTypeOf(page.getElement("input#a").min).toEqualTypeOf<string>();
+    const field = page.getElement("input#a");
+    expectTypeOf(field.min).toEqualTypeOf<InputLimit | undefined>();
+    expectTypeOf(field.step).toEqualTypeOf<number | "any" | undefined>();
+    expectTypeOf(field.type).toEqualTypeOf<InputType>();
+    expectTypeOf(page.getElement("button#a").type).toEqualTypeOf<"submit" | "button" | "reset">();
+    field.min = 18;
+    field.max = "2030-01-31";
+    field.autocomplete = "shipping work email";
+    // @ts-expect-error: not a date of HTML
+    field.max = "31/01/2030";
+    // @ts-expect-error: a text, not a Date
+    field.max = new Date();
+    // @ts-expect-error: a number, not its text
+    field.min = "18";
+    // @ts-expect-error: a typo
+    field.autocomplete = "emial";
+    // @ts-expect-error: "checkbox" is a kind
+    field.type = "checkbox";
+    link.target = "help";
+    // @ts-expect-error: a typo
+    page.getElement("img#a").loading = "lasy";
+    // @ts-expect-error: a typo
+    page.body.dir = "left";
     expectTypeOf(page.getElement("form#a").noValidate).toEqualTypeOf<boolean>();
     expectTypeOf(page.getElements("details, dialog")[0].open).toEqualTypeOf<boolean>();
     expectTypeOf(page.getElements("audio, video")[0].loop).toEqualTypeOf<boolean>();

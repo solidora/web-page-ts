@@ -1,7 +1,8 @@
 import { ancestryOf } from "./ancestry.ts";
 import { readClasses } from "./class-list.ts";
 import type { IDomElement } from "./dom.ts";
-import { isKind, kindOf } from "./kinds.ts";
+import { INPUT_TYPES, isInputType } from "./input-types.ts";
+import { isKind, kindOf, tagNameOf } from "./kinds.ts";
 import type { ElementKind, IElementFilter } from "./types.ts";
 import { assertClassName, assertName, assertObject, assertString, describe } from "./validation.ts";
 
@@ -33,7 +34,7 @@ export type SelectorParts = readonly [...ISelectorPart[], ISelectorPart];
 const LETTER = String.raw`[^\s\0-,./:-@[-^\x60{-\x7f]`;
 // As in CSS, it can't start with a digit, even after "-", nor be only "-".
 const NAME = `(?!-?\\d|-(?!${LETTER}))${LETTER}+`;
-const ATTRIBUTE = String.raw`\[(${NAME})(?:([$*^]?)="([^"\\\0\n\f\r]*)")?\]`;
+const ATTRIBUTE = String.raw`\[(${NAME})(?:([$*^]?)=(?:"([^"\\\0\n\f\r]*)"|'([^'\\\0\n\f\r]*)'))?\]`;
 /** The same, but it gives nothing back. */
 const ANY_ATTRIBUTE = ATTRIBUTE.replaceAll(/\((?!\?)/g, "(?:");
 const EXCLUSION = String.raw`:not\((?:\.(${NAME})|(${ANY_ATTRIBUTE}))\)`;
@@ -51,11 +52,15 @@ export function assertKind(kind: unknown): asserts kind is ElementKind {
 }
 
 const readAttributes = (attributes: string): readonly IAttributeTest[] =>
-  Array.from(attributes.matchAll(EACH_ATTRIBUTE), ([, name, operator, value]) => ({
-    name,
-    operator,
-    value,
-  }));
+  Array.from(
+    attributes.matchAll(EACH_ATTRIBUTE),
+    ([, name, operator, doubleQuoted, value = doubleQuoted]) => {
+      if (name === "type" && operator === "" && /^(?:checkbox|radio)$/.test(value)) {
+        throw new TypeError(`Use the kind ${describe(value)}, not the attribute type`);
+      }
+      return { name, operator, value };
+    },
+  );
 
 type Exclusions = Pick<ISelectorPart, "excludedClasses" | "excludedAttributes">;
 
@@ -95,18 +100,38 @@ export function readSelectors(selectors: unknown): readonly SelectorParts[] {
   return all as [...ISelectorPart[], ISelectorPart][];
 }
 
+const ID_SELECTOR = new RegExp(
+  String.raw`^(?:[a-z\d]+#${NAME}|input#${NAME}\[type=["'](${INPUT_TYPES.join("|")})["']\])$`,
+);
+
 /**
- * Reads a kind and an id, e.g. `"input#name"`.
+ * Reads a kind and an id, e.g. `"input#name"`, or with the type of an input, e.g.
+ * `"input#age[type='number']"`.
  * @throws {TypeError} If it is something else, even another selector.
  */
-export function readIdSelector(selector: unknown): readonly [kind: ElementKind, id: string] {
+export function readIdSelector(selector: unknown): readonly [...KindAndType, id: string] {
   const [[{ kind, id }]] = readSelectors(selector);
-  if (id === undefined || selector !== `${kind}#${id}`) {
+  const match = ID_SELECTOR.exec(selector as string);
+  if (match === null) {
     throw new TypeError(
       `getElement() takes one kind and one id, e.g. "input#name", not ${describe(selector)}`,
     );
   }
-  return [kind, id];
+  return [kind, match[1], id as string];
+}
+
+/** A kind, and the type of its input if it has one. */
+export type KindAndType = readonly [kind: ElementKind, type: string | undefined];
+
+/**
+ * Reads the kind of a new element, e.g. `"li"` or `"input[type='number']"`.
+ * @throws {TypeError} If it is unknown.
+ */
+export function readNewKind(kind: unknown): KindAndType {
+  const [, , type] = /^input\[type=(["'])(.*)\1\]$/.exec(String(kind)) ?? [];
+  if (isInputType(type)) return ["input", type];
+  assertKind(kind);
+  return [kind, tagNameOf(kind) === kind ? undefined : kind];
 }
 
 function readAttributeFilter([name, value]: [string, string | true]): IAttributeTest {

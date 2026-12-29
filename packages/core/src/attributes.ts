@@ -1,7 +1,18 @@
-import { ARIA_ATTRIBUTES, type IAttributeType } from "./aria.ts";
+import { ARIA_ATTRIBUTES } from "./aria.ts";
+import {
+  choice,
+  choiceOr,
+  FLAG,
+  type IAttributeType,
+  optionalFlag,
+  STEP,
+  TEXT,
+} from "./attribute-types.ts";
+import { AUTOCOMPLETE_TYPE } from "./autocomplete.ts";
 import type { IDomElement } from "./dom.ts";
-import type { ElementKind, IElement, WebPageElements } from "./types.ts";
-import { assertString, describe } from "./validation.ts";
+import { INPUT_TYPES, limitOf } from "./input-types.ts";
+import type { CrossOrigin, ElementKind, IElement, WebPageElements } from "./types.ts";
+import { describe } from "./validation.ts";
 
 /** What isn't only an attribute, and has code of its own in element.ts. */
 interface IComputedProperties {
@@ -17,8 +28,8 @@ type ComputedPropertyOf<K extends ElementKind> = K extends keyof IComputedProper
   ? IComputedProperties[K]
   : never;
 
-/** A "text" is empty when the element doesn't have the attribute, and a "flag" is `false`. */
-type AttributeType<T> = T extends string ? "text" : "flag";
+/** What reads and writes an attribute. For some, it depends on the element. */
+type AttributeType<T> = IAttributeType<T> | ((dom: IDomElement) => IAttributeType<T>);
 
 /** The properties that only some kinds have. */
 type OwnPropertyOf<K extends ElementKind> = Exclude<
@@ -34,60 +45,133 @@ type OwnAttributes = {
 };
 
 const COMMON_ATTRIBUTES = {
-  accessKey: "text",
-  hidden: "flag",
-  id: "text",
-  inert: "flag",
-  lang: "text",
-  title: "text",
+  accessKey: TEXT,
+  hidden: FLAG,
+  id: TEXT,
+  inert: FLAG,
+  lang: TEXT,
+  title: TEXT,
+  dir: choice("ltr", "rtl", "auto"),
+  inputMode: choice("none", "text", "tel", "url", "email", "numeric", "decimal", "search"),
+  enterKeyHint: choice("enter", "done", "go", "next", "previous", "search", "send"),
+  contentEditable: optionalFlag({
+    "": true,
+    true: true,
+    false: false,
+    "plaintext-only": "plaintext-only",
+  }),
+  draggable: optionalFlag<never>({ true: true, false: false }),
+  spellcheck: optionalFlag<never>({ "": true, true: true, false: false }),
+  translate: optionalFlag<never>({ "": true, yes: true, no: false }),
 } as const satisfies { readonly [P in keyof IElement]?: AttributeType<IElement[P]> };
 
-const FIELD_ATTRIBUTES = { disabled: "flag", name: "text", required: "flag" } as const;
+const CROSS_ORIGIN: IAttributeType<CrossOrigin | undefined> = {
+  ...choice("anonymous", "use-credentials"),
+  // As in the DOM, any other text is "anonymous".
+  read: (text) =>
+    text === null ? undefined : choiceOr("anonymous", "anonymous", "use-credentials").read(text),
+};
+
+const REFERRER_POLICY = choice(
+  "no-referrer",
+  "no-referrer-when-downgrade",
+  "origin",
+  "origin-when-cross-origin",
+  "same-origin",
+  "strict-origin",
+  "strict-origin-when-cross-origin",
+  "unsafe-url",
+);
+
+const LOADING = choiceOr("eager", "eager", "lazy");
+
+const FIELD_ATTRIBUTES = { disabled: FLAG, name: TEXT, required: FLAG } as const;
 
 const TEXT_FIELD_ATTRIBUTES = {
   ...FIELD_ATTRIBUTES,
-  autocomplete: "text",
-  placeholder: "text",
-  readOnly: "flag",
+  autocomplete: AUTOCOMPLETE_TYPE,
+  placeholder: TEXT,
+  readOnly: FLAG,
 } as const;
 
-const MEDIA_ATTRIBUTES = { autoplay: "flag", controls: "flag", loop: "flag", src: "text" } as const;
+const MEDIA_ATTRIBUTES = {
+  autoplay: FLAG,
+  controls: FLAG,
+  crossOrigin: CROSS_ORIGIN,
+  loop: FLAG,
+  preload: choice("none", "metadata", "auto"),
+  src: TEXT,
+} as const;
 
 const OWN_ATTRIBUTES: OwnAttributes = {
   a: {
-    download: "text",
-    href: "text",
-    hreflang: "text",
-    ping: "text",
-    rel: "text",
-    target: "text",
-    type: "text",
+    download: TEXT,
+    href: TEXT,
+    hreflang: TEXT,
+    ping: TEXT,
+    referrerPolicy: REFERRER_POLICY,
+    rel: TEXT,
+    target: TEXT,
+    type: TEXT,
   },
   audio: MEDIA_ATTRIBUTES,
-  button: { disabled: "flag", name: "text", value: "text" },
+  button: {
+    disabled: FLAG,
+    name: TEXT,
+    type: choiceOr("submit", "submit", "button", "reset"),
+    value: TEXT,
+  },
   checkbox: FIELD_ATTRIBUTES,
-  details: { open: "flag" },
-  dialog: { open: "flag" },
-  fieldset: { disabled: "flag", name: "text" },
-  form: { action: "text", name: "text", noValidate: "flag", rel: "text", target: "text" },
-  iframe: { allow: "text", name: "text", src: "text" },
-  img: { alt: "text", isMap: "flag", sizes: "text", src: "text", srcset: "text", useMap: "text" },
+  details: { open: FLAG },
+  dialog: { open: FLAG },
+  fieldset: { disabled: FLAG, name: TEXT },
+  form: {
+    action: TEXT,
+    autocomplete: choiceOr("on", "on", "off"),
+    enctype: choiceOr(
+      "application/x-www-form-urlencoded",
+      "application/x-www-form-urlencoded",
+      "multipart/form-data",
+      "text/plain",
+    ),
+    method: choiceOr("get", "get", "post", "dialog"),
+    name: TEXT,
+    noValidate: FLAG,
+    rel: TEXT,
+    target: TEXT,
+  },
+  iframe: { allow: TEXT, loading: LOADING, referrerPolicy: REFERRER_POLICY, name: TEXT, src: TEXT },
+  img: {
+    alt: TEXT,
+    crossOrigin: CROSS_ORIGIN,
+    decoding: choiceOr("auto", "sync", "async", "auto"),
+    fetchPriority: choiceOr("auto", "high", "low", "auto"),
+    loading: LOADING,
+    referrerPolicy: REFERRER_POLICY,
+    isMap: FLAG,
+    sizes: TEXT,
+    src: TEXT,
+    srcset: TEXT,
+    useMap: TEXT,
+  },
   input: {
     ...TEXT_FIELD_ATTRIBUTES,
-    accept: "text",
-    max: "text",
-    min: "text",
-    multiple: "flag",
-    pattern: "text",
-    step: "text",
+    accept: TEXT,
+    max: limitOf,
+    min: limitOf,
+    multiple: FLAG,
+    pattern: TEXT,
+    step: STEP,
+    type: choiceOr("text", ...INPUT_TYPES),
   },
-  label: { htmlFor: "text" },
-  optgroup: { disabled: "flag", label: "text" },
-  option: { disabled: "flag" },
+  label: { htmlFor: TEXT },
+  optgroup: { disabled: FLAG, label: TEXT },
+  option: { disabled: FLAG },
   radio: FIELD_ATTRIBUTES,
-  select: { ...FIELD_ATTRIBUTES, autocomplete: "text", multiple: "flag" },
+  select: { ...FIELD_ATTRIBUTES, autocomplete: AUTOCOMPLETE_TYPE, multiple: FLAG },
   textarea: TEXT_FIELD_ATTRIBUTES,
-  video: { ...MEDIA_ATTRIBUTES, poster: "text" },
+  th: { scope: choice("row", "col", "rowgroup", "colgroup") },
+  video: { ...MEDIA_ATTRIBUTES, poster: TEXT },
 };
 
 /** What has a property for each of its attributes. */
@@ -95,59 +179,46 @@ interface IAttributeOwner {
   readonly dom: IDomElement;
 }
 
-const textProperty = (property: string, attribute: string): PropertyDescriptor => ({
-  configurable: true,
-  get(this: IAttributeOwner): string {
-    return this.dom.getAttribute(attribute) ?? "";
-  },
-  set(this: IAttributeOwner, text: unknown) {
-    assertString(`The ${property}`, text);
-    this.dom.setAttribute(attribute, text);
-  },
-});
+const textOf = (value: unknown): string | undefined =>
+  value === undefined ? undefined : String(value as string | number | boolean);
 
-const flagProperty = (attribute: string): PropertyDescriptor => ({
-  configurable: true,
-  get(this: IAttributeOwner): boolean {
-    return this.dom.getAttribute(attribute) !== null;
-  },
-  set(this: IAttributeOwner, isSet: unknown) {
-    if (isSet) this.dom.setAttribute(attribute, "");
-    else this.dom.removeAttribute(attribute);
-  },
-});
-
-const ariaProperty = (
+const propertyFor = (
   property: string,
   attribute: string,
-  { expected, accepts, read }: IAttributeType<unknown>,
-): PropertyDescriptor => ({
-  configurable: true,
-  get(this: IAttributeOwner): unknown {
-    return read(this.dom.getAttribute(attribute));
-  },
-  set(this: IAttributeOwner, value: unknown) {
-    if (!accepts(value)) {
-      throw new TypeError(`The ${property} must be ${expected}, not ${describe(value)}`);
-    }
-    if (value === undefined) this.dom.removeAttribute(attribute);
-    else this.dom.setAttribute(attribute, String(value as string | number | boolean));
-  },
-});
+  type: AttributeType<unknown>,
+): PropertyDescriptor => {
+  const typeFor = typeof type === "function" ? type : () => type;
+  return {
+    configurable: true,
+    get(this: IAttributeOwner): unknown {
+      return typeFor(this.dom).read(this.dom.getAttribute(attribute));
+    },
+    set(this: IAttributeOwner, value: unknown) {
+      const { expected, accepts, write = textOf } = typeFor(this.dom);
+      if (!accepts(value)) {
+        throw new TypeError(`The ${property} must be ${expected}, not ${describe(value)}`);
+      }
+      const text = write(value);
+      if (text === undefined) this.dom.removeAttribute(attribute);
+      else this.dom.setAttribute(attribute, text);
+    },
+  };
+};
+
+function attributeOf(property: string): string {
+  if (property === "htmlFor") return "for";
+  return property.toLowerCase().replace(/^aria/, "aria-");
+}
 
 /** Gives to `prototype` a property for each attribute of this kind. */
 export function defineAttributes(prototype: IAttributeOwner, kind: ElementKind): void {
   const own = (OWN_ATTRIBUTES as Partial<Record<ElementKind, object>>)[kind];
-  for (const [property, type] of Object.entries({ ...COMMON_ATTRIBUTES, ...own })) {
-    const attribute = property === "htmlFor" ? "for" : property.toLowerCase();
-    Object.defineProperty(
-      prototype,
-      property,
-      type === "text" ? textProperty(property, attribute) : flagProperty(attribute),
-    );
-  }
-  for (const [property, type] of Object.entries(ARIA_ATTRIBUTES)) {
-    const attribute = property.toLowerCase().replace(/^aria/, "aria-");
-    Object.defineProperty(prototype, property, ariaProperty(property, attribute, type));
+  const all: Readonly<Record<string, AttributeType<unknown>>> = {
+    ...COMMON_ATTRIBUTES,
+    ...ARIA_ATTRIBUTES,
+    ...own,
+  };
+  for (const [property, type] of Object.entries(all)) {
+    Object.defineProperty(prototype, property, propertyFor(property, attributeOf(property), type));
   }
 }

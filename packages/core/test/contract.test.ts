@@ -4,14 +4,17 @@ import {
   createWebPageProvider,
   type CreatableElementKind,
   type IElement,
+  type InputType,
   type IOptionElement,
   type IWebPageProvider,
 } from "../src/index.ts";
 import { recordFocus } from "./helpers.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
 
+const wordsOf = (text: string): readonly string[] => text.trim().split(/\s+/);
+
 /** Written again rather than imported: a role that src would lose has to be missed here. */
-const ROLES = `
+const ROLES = wordsOf(`
 alert alertdialog application article banner blockquote button caption cell checkbox
 code columnheader combobox complementary contentinfo definition deletion dialog
 directory document emphasis feed figure form generic grid gridcell group heading img
@@ -28,9 +31,23 @@ doc-foreword doc-glossary doc-glossref doc-index doc-introduction doc-noteref
 doc-notice doc-pagebreak doc-pagefooter doc-pageheader doc-pagelist doc-part
 doc-preface doc-prologue doc-pullquote doc-qna doc-subtitle doc-tip doc-toc
 graphics-document graphics-object graphics-symbol
-`
-  .trim()
-  .split(/\s+/);
+`);
+
+/** Every field that a browser can fill, written again for the same reason. */
+const FIELDS = wordsOf(`
+name honorific-prefix given-name additional-name family-name honorific-suffix
+nickname username new-password current-password one-time-code organization-title
+organization street-address address-line1 address-line2 address-line3 address-level4
+address-level3 address-level2 address-level1 country country-name postal-code
+cc-name cc-given-name cc-additional-name cc-family-name cc-number cc-exp
+cc-exp-month cc-exp-year cc-csc cc-type transaction-currency transaction-amount
+language bday bday-day bday-month bday-year sex url photo
+`);
+
+const CONTACT_FIELDS = wordsOf(`
+tel tel-country-code tel-national tel-area-code tel-local tel-local-prefix
+tel-local-suffix tel-extension email impp
+`);
 
 const HTML = [
   '<h1 id="title" class="big  blue">Tasks</h1>',
@@ -165,6 +182,93 @@ describe.each(modes)("%s page", (_, create) => {
       expect(bold.closest("li")).toBe(page.getElement("li", { id: "two" }));
       expect(bold.closest("body")).toBe(page.body);
       expect(bold.closest("form")).toBeUndefined();
+    });
+  });
+
+  describe("the type of an input", () => {
+    const addInputs = (): void => {
+      const inputs = [
+        ["age", "number"],
+        ["birth", "date"],
+        ["name", undefined],
+      ] as const;
+      for (const [id, type] of inputs) {
+        const input = page.createElement("input");
+        input.id = id;
+        if (type !== undefined) input.type = type;
+        page.body.append(input);
+      }
+    };
+
+    it("finds an input", () => {
+      addInputs();
+      const age = page.getElement("input#age[type='number']");
+      expect(age).toBe(page.getElement("input#age"));
+      expect(page.getElement('input#age[type="number"]')).toBe(age);
+      expect(page.getElements("input[type='number']")).toEqual([age]);
+      expect(
+        page.getElements("input[type='date'], input[type='number']").map(({ id }) => id),
+      ).toEqual(["age", "birth"]);
+    });
+
+    it("refuses an input of another type", () => {
+      addInputs();
+      expect(() => page.getElement("input#birth[type='number']")).toThrow(
+        new Error('The element "birth" is an input of the type "date", not "number"'),
+      );
+      expect(() => page.getElement("input#name[type='text']")).toThrow(
+        new Error('The element "name" is an input of the type undefined, not "text"'),
+      );
+      expect(() => page.getElement("input#other[type='text']")).toThrow(
+        new Error('The page has no input with the id "other"'),
+      );
+    });
+
+    it.each([
+      "input#age[type='other']",
+      "input#age[type^='number']",
+      "input#age[name='number']",
+      "input#age[type]",
+      "input#age[type='number'][type='number']",
+      "input#age.a[type='number']",
+      "li#age[type='number']",
+      "form input#age[type='number']",
+      "input[type='number']",
+    ])("isn't what getElement(%j) takes", (selector) => {
+      expect(() => page.getElement(selector as "input#a")).toThrow(
+        new TypeError(
+          `getElement() takes one kind and one id, e.g. "input#name", not ${JSON.stringify(selector)}`,
+        ),
+      );
+    });
+
+    it.each(["checkbox", "radio"])("isn't %s, which is a kind", (type) => {
+      const error = new TypeError(`Use the kind "${type}", not the attribute type`);
+      expect(() => page.getElements(`input[type='${type}']` as "input")).toThrow(error);
+      expect(() => page.getElement(`input#a[type="${type}"]` as "input#a")).toThrow(error);
+      expect(page.getElements(`input[title='${type}']`)).toEqual([]);
+      expect(page.getElements(`input[type*='${type}']`)).toEqual([]);
+      expect(page.getElements(`input[type='${type}s'], input[type='a${type}']`)).toEqual([]);
+    });
+
+    it("creates an input", () => {
+      const age = page.createElement("input[type='number']");
+      expect([age.kind, age.type, age.getAttribute("type")]).toEqual(["input", "number", "number"]);
+      expect(page.createElement('input[type="date"]').type).toBe("date");
+      expect(page.createElement("input").getAttribute("type")).toBeUndefined();
+    });
+
+    it.each([
+      "input[type='other']",
+      "input[type='checkbox']",
+      "input[type='number\"]",
+      "input[type='number'] ",
+      "li, input[type='number']",
+      "button[type='reset']",
+    ])("isn't what createElement(%j) takes", (kind) => {
+      expect(() => page.createElement(kind as "input")).toThrow(
+        new TypeError(`There is no kind of element ${JSON.stringify(kind)}`),
+      );
     });
   });
 
@@ -413,7 +517,8 @@ describe.each(modes)("%s page", (_, create) => {
       "li[1]",
       "li[-]",
       "li[id=one]",
-      "li[id='one']",
+      "li[id='one\"]",
+      "li[id='o\\\\ne']",
       "li[id=]",
       'li[id="one"',
       'li[id="one]',
@@ -606,17 +711,11 @@ describe.each(modes)("%s page", (_, create) => {
       ["img", "useMap", "usemap"],
       ["input", "name", "name"],
       ["input", "placeholder", "placeholder"],
-      ["input", "autocomplete", "autocomplete"],
       ["input", "accept", "accept"],
       ["input", "pattern", "pattern"],
-      ["input", "min", "min"],
-      ["input", "max", "max"],
-      ["input", "step", "step"],
       ["textarea", "name", "name"],
       ["textarea", "placeholder", "placeholder"],
-      ["textarea", "autocomplete", "autocomplete"],
       ["select", "name", "name"],
-      ["select", "autocomplete", "autocomplete"],
       ["checkbox", "name", "name"],
       ["radio", "name", "name"],
       ["button", "name", "name"],
@@ -858,6 +957,327 @@ describe.each(modes)("%s page", (_, create) => {
       expect(errorOf("role", "x")).toThrow(
         new TypeError('The role must be a role of the ARIA standard or undefined, not "x"'),
       );
+    });
+
+    /** The same as the functions above, for the attributes of one kind. */
+    const readOf = (kind: CreatableElementKind, property: string, texts: readonly string[]) => {
+      const element = page.createElement(kind) as AnyAria;
+      const missing = element[property];
+      return [
+        missing,
+        ...texts.map((text) => {
+          element.setAttribute(property.toLowerCase(), text);
+          return element[property];
+        }),
+      ];
+    };
+
+    const writeOf = (kind: CreatableElementKind, property: string, values: readonly unknown[]) => {
+      const element = page.createElement(kind) as AnyAria;
+      return values.map((value) => {
+        element[property] = value;
+        return element.getAttribute(property.toLowerCase());
+      });
+    };
+
+    const errorFor = (kind: CreatableElementKind, property: string, value: unknown) => () =>
+      ((page.createElement(kind) as AnyAria)[property] = value);
+
+    it.each([
+      [
+        "input",
+        "type",
+        "text",
+        "text search tel url email password number range date month week time datetime-local color file hidden submit image reset button",
+      ],
+      ["button", "type", "submit", "submit button reset"],
+      ["form", "method", "get", "get post dialog"],
+      [
+        "form",
+        "enctype",
+        "application/x-www-form-urlencoded",
+        "application/x-www-form-urlencoded multipart/form-data text/plain",
+      ],
+      ["form", "autocomplete", "on", "on off"],
+      ["img", "loading", "eager", "eager lazy"],
+      ["iframe", "loading", "eager", "eager lazy"],
+      ["img", "decoding", "auto", "sync async auto"],
+      ["img", "fetchPriority", "auto", "high low auto"],
+    ] as const)("has the choices of %s.%s, or %s", (kind, property, byDefault, all) => {
+      const choices = wordsOf(all);
+      expect(readOf(kind, property, choices)).toEqual([byDefault, ...choices]);
+      expect(readOf(kind, property, ["", "wrong", choices[1].toUpperCase()])).toEqual([
+        byDefault,
+        byDefault,
+        byDefault,
+        choices[1],
+      ]);
+      expect(writeOf(kind, property, choices)).toEqual(choices);
+      const expected = choices.map((choice) => `"${choice}"`).join(", ");
+      expect(errorFor(kind, property, "wrong")).toThrow(
+        new TypeError(`The ${property} must be one of ${expected}, not "wrong"`),
+      );
+      expect(errorFor(kind, property, undefined)).toThrow(TypeError);
+    });
+
+    it.each([
+      ["th", "scope", "row col rowgroup colgroup"],
+      ["audio", "preload", "none metadata auto"],
+      ["video", "preload", "none metadata auto"],
+      [
+        "a",
+        "referrerPolicy",
+        "no-referrer no-referrer-when-downgrade origin origin-when-cross-origin same-origin strict-origin strict-origin-when-cross-origin unsafe-url",
+      ],
+      [
+        "img",
+        "referrerPolicy",
+        "no-referrer no-referrer-when-downgrade origin origin-when-cross-origin same-origin strict-origin strict-origin-when-cross-origin unsafe-url",
+      ],
+      [
+        "iframe",
+        "referrerPolicy",
+        "no-referrer no-referrer-when-downgrade origin origin-when-cross-origin same-origin strict-origin strict-origin-when-cross-origin unsafe-url",
+      ],
+      ["p", "dir", "ltr rtl auto"],
+      ["p", "inputMode", "none text tel url email numeric decimal search"],
+      ["p", "enterKeyHint", "enter done go next previous search send"],
+    ] as const)("has the choices of %s.%s, or none", (kind, property, all) => {
+      const choices = wordsOf(all);
+      expect(readOf(kind, property, [...choices, "wrong", ""])).toEqual([
+        undefined,
+        ...choices,
+        undefined,
+        undefined,
+      ]);
+      const values = [...choices, undefined];
+      expect(writeOf(kind, property, values)).toEqual(values);
+      const expected = choices.map((choice) => `"${choice}"`).join(", ");
+      expect(errorFor(kind, property, "wrong")).toThrow(
+        new TypeError(`The ${property} must be one of ${expected}, undefined, not "wrong"`),
+      );
+    });
+
+    it.each(["img", "audio", "video"] as const)("has the crossOrigin of %s", (kind) => {
+      expect(readOf(kind, "crossOrigin", ["use-credentials", "anonymous", "", "other"])).toEqual([
+        undefined,
+        "use-credentials",
+        "anonymous",
+        "anonymous",
+        "anonymous",
+      ]);
+      const values = ["use-credentials", "anonymous", undefined];
+      expect(writeOf(kind, "crossOrigin", values)).toEqual(values);
+      expect(errorFor(kind, "crossOrigin", "other")).toThrow(
+        new TypeError(
+          'The crossOrigin must be one of "anonymous", "use-credentials", undefined, not "other"',
+        ),
+      );
+    });
+
+    it.each([
+      ["draggable", ["true", "false"], undefined, "true, false, undefined"],
+      ["spellcheck", ["true", "false"], true, "true, false, undefined"],
+      ["translate", ["yes", "no"], true, "true, false, undefined"],
+      ["contentEditable", ["true", "false"], true, 'true, false, "plaintext-only", undefined'],
+    ] as const)("has the boolean %s, or none", (property, texts, empty, expected) => {
+      expect(readOf("p", property, [...texts, "", "wrong", texts[0].toUpperCase()])).toEqual([
+        undefined,
+        true,
+        false,
+        empty,
+        undefined,
+        true,
+      ]);
+      expect(writeOf("p", property, [true, false, undefined])).toEqual([...texts, undefined]);
+      for (const wrong of ["true", ""]) {
+        expect(errorFor("p", property, wrong)).toThrow(
+          new TypeError(`The ${property} must be one of ${expected}, not "${wrong}"`),
+        );
+      }
+    });
+
+    it("can be edited without styles", () => {
+      expect(readOf("p", "contentEditable", ["plaintext-only"])[1]).toBe("plaintext-only");
+      expect(writeOf("p", "contentEditable", ["plaintext-only"])).toEqual(["plaintext-only"]);
+    });
+
+    it.each(["input", "textarea", "select"] as const)("has the autocomplete of %s", (kind) => {
+      const places = ["home", "work", "mobile", "fax", "pager"];
+      const all = [
+        "on",
+        "off",
+        ...FIELDS,
+        ...CONTACT_FIELDS,
+        ...FIELDS.map((field) => `shipping ${field}`),
+        ...places.map((place) => `${place} tel`),
+        ...CONTACT_FIELDS.map((field) => `billing work ${field}`),
+      ];
+      expect(readOf(kind, "autocomplete", all)).toEqual([undefined, ...all]);
+      expect(writeOf(kind, "autocomplete", [...all, undefined])).toEqual([...all, undefined]);
+      expect(readOf(kind, "autocomplete", ["  Shipping \n EMAIL "])[1]).toBe("shipping email");
+      const wrong = ["", "emial", "shipping", "shipping off", "work name", "a email", "email a"];
+      expect(new Set(readOf(kind, "autocomplete", wrong))).toEqual(new Set([undefined]));
+      for (const value of [...wrong, "EMAIL"]) {
+        expect(errorFor(kind, "autocomplete", value)).toThrow(
+          new TypeError(
+            `The autocomplete must be what a browser can fill a field with, e.g. "email" or "off", or undefined, not "${value}"`,
+          ),
+        );
+      }
+      expect(errorFor(kind, "autocomplete", ["email"])).toThrow(TypeError);
+    });
+
+    it("has the step of an input", () => {
+      expect(
+        readOf("input", "step", ["2", " 0.5 ", "any", "ANY", "0", "-1", "", "x", "Infinity"]),
+      ).toEqual([undefined, 2, 0.5, "any", "any", ...Array<undefined>(5).fill(undefined)]);
+      expect(writeOf("input", "step", [0.5, "any", undefined])).toEqual(["0.5", "any", undefined]);
+      for (const wrong of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, true]) {
+        expect(errorFor("input", "step", wrong)).toThrow(
+          new TypeError(`The step must be a number over 0, "any" or undefined, not ${wrong}`),
+        );
+      }
+      expect(errorFor("input", "step", "2")).toThrow(TypeError);
+    });
+
+    const DATE = "2030-01-31";
+
+    describe.each(["min", "max"] as const)("the %s of an input", (property) => {
+      const limitsOf = (type: InputType | undefined, texts: readonly string[]): unknown[] => {
+        const input = page.createElement("input");
+        if (type !== undefined) input.setAttribute("type", type);
+        return texts.map((text) => {
+          input.setAttribute(property, text);
+          return input[property];
+        });
+      };
+
+      const setLimit = (type: InputType | undefined, value: unknown) => {
+        const input = page.createElement("input");
+        if (type !== undefined) input.type = type;
+        input[property] = value as undefined;
+        return input.getAttribute(property);
+      };
+
+      it.each([
+        ["number", "a number", ["18", "-0.5"], [DATE, "", "x", "0x10", "+5", "5.", "a5", "5a"]],
+        ["range", "a number", ["18"], [DATE, "08:30"]],
+        [
+          "date",
+          `a date such as "${DATE}"`,
+          [DATE, "2028-02-29", "2000-02-29", "2030-04-30", "2030-12-01", "12030-01-01"],
+          [
+            "2030-02-29",
+            "2100-02-29",
+            "2028-02-30",
+            "2030-04-31",
+            "2030-06-31",
+            "2030-09-31",
+            "2030-11-31",
+            "2030-01-32",
+            "2030-01-00",
+            "2030-13-01",
+            "2030-00-01",
+            "0000-01-01",
+            "18",
+            "2030-01",
+            "203-01-01",
+            "2030-1-1",
+            ` ${DATE}`,
+            `${DATE} `,
+            `${DATE}T08:30`,
+            "2030/01/31",
+            "",
+          ],
+        ],
+        [
+          "month",
+          'a month such as "2030-01"',
+          ["2030-01", "2030-10", "2030-12", "0001-09"],
+          ["2030-13", "2030-00", "0000-01", "2030-1", DATE, "a2030-01", "2030"],
+        ],
+        [
+          "week",
+          'a week such as "2030-W05"',
+          ["2030-W05", "2030-W10", "2030-W52", "2026-W53", "2020-W53", "2000-W52"],
+          [
+            "2030-W53",
+            "2000-W53",
+            "2100-W53",
+            "2025-W53",
+            "2030-W00",
+            "2030-W54",
+            "2030-W5",
+            "0000-W01",
+            "2030-05",
+            "a2030-W05",
+            "2030-W050",
+          ],
+        ],
+        [
+          "time",
+          'a time such as "08:30"',
+          ["08:30", "19:00", "23:59", "08:30:15", "08:30:15.5", "08:30:15.125"],
+          ["24:00", "08:60", "8:30", "08:30:60", "08:30:15.", "08:30:15.1234", "a08:30", "08:30a"],
+        ],
+        [
+          "datetime-local",
+          `a date and a time such as "${DATE}T08:30"`,
+          [`${DATE}T08:30`, `${DATE}T08:30:15`],
+          [DATE, "08:30", `${DATE} 08:30`, "2030-02-30T08:30", `${DATE}T24:00`, `${DATE}T08:30T1`],
+        ],
+      ] as const)("depends on its type: %s", (type, expected, right, wrong) => {
+        const isNumber = expected === "a number";
+        const values = right.map((text) => (isNumber ? Number(text) : text));
+        expect(limitsOf(type, right)).toEqual(values);
+        expect(limitsOf(type, wrong)).toEqual(wrong.map(() => undefined));
+        expect(values.map((value) => setLimit(type, value))).toEqual(right);
+        expect(setLimit(type, undefined)).toBeUndefined();
+        for (const value of wrong) {
+          expect(() => setLimit(type, value)).toThrow(
+            new TypeError(`The ${property} must be ${expected} or undefined, not "${value}"`),
+          );
+        }
+        expect(() => setLimit(type, isNumber ? "18" : 18)).toThrow(TypeError);
+      });
+
+      it.each([undefined, "text"] as const)("is any of them for the type %s", (type) => {
+        const texts = [DATE, "2030-01", "2030-W05", "08:30", `${DATE}T08:30`];
+        expect(limitsOf(type, ["18", ...texts, "x", ""])).toEqual([
+          18,
+          ...texts,
+          undefined,
+          undefined,
+        ]);
+        expect([18, ...texts, undefined].map((value) => setLimit(type, value))).toEqual([
+          "18",
+          ...texts,
+          undefined,
+        ]);
+        expect(() => setLimit(type, "18")).toThrow(
+          new TypeError(
+            `The ${property} must be a number, a date or a time such as "2030-01-31" or "08:30", or undefined, not "18"`,
+          ),
+        );
+      });
+
+      it("is missing at first, and reads the type in any case", () => {
+        const input = page.createElement("input");
+        expect(input[property]).toBeUndefined();
+        input.setAttribute("type", "NUMBER");
+        input.setAttribute(property, DATE);
+        expect(input[property]).toBeUndefined();
+      });
+    });
+
+    it("keeps the kind of an input when its type changes", () => {
+      const input = page.createElement("input");
+      input.type = "email";
+      expect([input.type, input.kind]).toEqual(["email", "input"]);
+      for (const type of ["checkbox", "radio"]) {
+        expect(() => (input.type = type as never)).toThrow(TypeError);
+      }
     });
 
     it("has a property only on the kinds that need it", () => {

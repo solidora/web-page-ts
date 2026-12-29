@@ -1,4 +1,6 @@
 import type { AriaRole } from "./aria-roles.ts";
+import type { Autocomplete } from "./autocomplete.ts";
+import type { InputLimit, InputType } from "./input-types.ts";
 import type { PlainElementKind } from "./kinds.ts";
 import type { ElementIdSelector, ElementSelector, SelectedKind } from "./selector-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
@@ -152,7 +154,7 @@ export interface IElementsGetter {
    */
   getElements<S extends string>(
     selector: ElementSelector<S>,
-  ): readonly WebPageElements[SelectedKind<S>][];
+  ): readonly SelectableElements[SelectedKind<S>][];
 }
 
 /**
@@ -255,6 +257,23 @@ export interface IAriaAttributes {
   ariaValueText: string;
 }
 
+/** Where a link or a form opens: in one of these, or in a window with this name. */
+export type OpeningTarget = "_blank" | "_self" | "_parent" | "_top" | (string & {});
+
+/** What another site gets of the user's identity. */
+export type CrossOrigin = "anonymous" | "use-credentials";
+
+/** How much of the page's address another one gets. */
+export type ReferrerPolicy =
+  | "no-referrer"
+  | "no-referrer-when-downgrade"
+  | "origin"
+  | "origin-when-cross-origin"
+  | "same-origin"
+  | "strict-origin"
+  | "strict-origin-when-cross-origin"
+  | "unsafe-url";
+
 /** An element of the page: the same object each time, so `===` compares two elements. */
 export interface IElement<TKind extends ElementKind = ElementKind>
   extends IElementsGetter, IPageEventReceiver, IFocusEventReceiver, IAriaAttributes {
@@ -275,6 +294,29 @@ export interface IElement<TKind extends ElementKind = ElementKind>
   lang: string;
   /** The key that goes to it, with others that depend on the browser. */
   accessKey: string;
+  /** The direction of its text. */
+  dir: "ltr" | "rtl" | "auto" | undefined;
+  /** The keyboard that a phone shows. */
+  inputMode:
+    | "none"
+    | "text"
+    | "tel"
+    | "url"
+    | "email"
+    | "numeric"
+    | "decimal"
+    | "search"
+    | undefined;
+  /** What the Enter key of a phone says. */
+  enterKeyHint: "enter" | "done" | "go" | "next" | "previous" | "search" | "send" | undefined;
+  /** Whether the user can write in it. `undefined` when only its parents say it. */
+  contentEditable: boolean | "plaintext-only" | undefined;
+  /** Whether the user can drag it. `undefined` when it depends on its kind. */
+  draggable: boolean | undefined;
+  /** Whether the browser checks the spelling. `undefined` when it chooses. */
+  spellcheck: boolean | undefined;
+  /** Whether a tool can translate it. `undefined` when only its parents say it. */
+  translate: boolean | undefined;
   /** `undefined` when the element doesn't have it. */
   getAttribute(name: string): string | undefined;
   /** @throws {TypeError} If this would change the kind, e.g. the "type" of a checkbox. */
@@ -307,7 +349,7 @@ export interface ILinkElement extends IElement<"a"> {
   /** As it is written, e.g. `"/help"`: the DOM gives the whole address instead. */
   href: string;
   /** Where it opens, e.g. `"_blank"`. */
-  target: string;
+  target: OpeningTarget;
   /** What the other page is to this one, e.g. `"noopener"`. */
   rel: string;
   /** The name of the file that it saves. */
@@ -318,6 +360,7 @@ export interface ILinkElement extends IElement<"a"> {
   type: string;
   /** The addresses to tell when the user follows it, with a space between them. */
   ping: string;
+  referrerPolicy: ReferrerPolicy | undefined;
 }
 
 /** An image. Each property is empty when the image doesn't have it. */
@@ -334,6 +377,12 @@ export interface IImageElement extends IElement<"img"> {
   useMap: string;
   /** Whether its link says where the user clicked. */
   isMap: boolean;
+  /** Whether the browser waits until the user is near it. */
+  loading: "eager" | "lazy";
+  decoding: "sync" | "async" | "auto";
+  fetchPriority: "high" | "low" | "auto";
+  crossOrigin: CrossOrigin | undefined;
+  referrerPolicy: ReferrerPolicy | undefined;
 }
 
 /** The label of a field. */
@@ -348,7 +397,12 @@ export interface IFormElement extends IElement<"form"> {
   /** Where it goes, as it is written: the DOM gives the whole address instead. */
   action: string;
   /** Where the answer opens, e.g. `"_blank"`. */
-  target: string;
+  target: OpeningTarget;
+  method: "get" | "post" | "dialog";
+  /** How the fields are sent. */
+  enctype: "application/x-www-form-urlencoded" | "multipart/form-data" | "text/plain";
+  /** Whether the browser can fill the fields. */
+  autocomplete: "on" | "off";
   rel: string;
   /** Whether the browser doesn't check the fields first. */
   noValidate: boolean;
@@ -379,6 +433,9 @@ export interface IMediaElement<
   autoplay: boolean;
   /** Whether it starts again at its end. */
   loop: boolean;
+  /** What to load before it plays. `undefined` when the browser chooses. */
+  preload: "none" | "metadata" | "auto" | undefined;
+  crossOrigin: CrossOrigin | undefined;
 }
 
 /** A video. */
@@ -394,6 +451,15 @@ export interface IFrameElement extends IElement<"iframe"> {
   name: string;
   /** What the other page may use, e.g. `"fullscreen"`. */
   allow: string;
+  /** Whether the browser waits until the user is near it. */
+  loading: "eager" | "lazy";
+  referrerPolicy: ReferrerPolicy | undefined;
+}
+
+/** The title of a row or of a column. */
+export interface ITableHeaderElement extends IElement<"th"> {
+  /** What it is the title of. */
+  scope: "row" | "col" | "rowgroup" | "colgroup" | undefined;
 }
 
 /** What every field of a form has. */
@@ -410,30 +476,40 @@ export interface ITextFieldProperties extends IFieldProperties {
   value: string;
   /** The text to show while the field is empty, or an empty string. */
   placeholder: string;
-  /** What the browser can fill it with, e.g. `"email"`, as it is written. */
-  autocomplete: string;
+  /** What the browser can fill it with, e.g. `"email"`. */
+  autocomplete: Autocomplete | undefined;
   /** Whether the user can't change the value. */
   readOnly: boolean;
 }
 
 /** A button. */
 export interface IButtonElement extends IElement<"button"> {
+  /** What it does to its form: "submit" when nothing says it. */
+  type: "submit" | "button" | "reset";
   name: string;
   /** What the form gets when this button sends it. */
   value: string;
   disabled: boolean;
 }
 
-/** A field with a text value: any HTML input but a checkbox or a radio button. */
-export interface IInputElement extends IElement<"input">, ITextFieldProperties {
+/**
+ * A field with a text value: any HTML input but a checkbox or a radio button. When a selector says
+ * its type, as `"input#age[type='number']"` does, its properties are more exact.
+ */
+export interface IInputElement<TType extends InputType = InputType>
+  extends IElement<"input">, ITextFieldProperties {
+  /** What it is: "text" when nothing says it. */
+  type: TType;
   /** The files that it takes, e.g. `"image/*"`. */
   accept: string;
   /** The regular expression that the whole value must match. */
   pattern: string;
-  /** A text, as it can be a date too, e.g. `"2030-01-31"`. */
-  min: string;
-  max: string;
-  step: string;
+  /** The lowest value: a number, or a text such as `"2030-01-31"` when it is a date or a time. */
+  min: InputLimit<TType> | undefined;
+  /** The highest value. */
+  max: InputLimit<TType> | undefined;
+  /** What the values are multiples of. */
+  step: number | "any" | undefined;
   /** Whether it takes several files, or several e-mail addresses. */
   multiple: boolean;
 }
@@ -445,8 +521,8 @@ export interface ITextareaElement extends IElement<"textarea">, ITextFieldProper
 export interface ISelectElement extends IElement<"select">, IFieldProperties {
   /** The value of the chosen option, or an empty string. With `multiple`, of the first one. */
   value: string;
-  /** What the browser can fill it with, e.g. `"country"`, as it is written. */
-  autocomplete: string;
+  /** What the browser can fill it with, e.g. `"country"`. */
+  autocomplete: Autocomplete | undefined;
   /** Whether several options can be chosen. */
   multiple: boolean;
 }
@@ -504,6 +580,7 @@ export interface WebPageElements extends PlainElements {
   readonly radio: IRadioElement;
   readonly select: ISelectElement;
   readonly textarea: ITextareaElement;
+  readonly th: ITableHeaderElement;
   readonly video: IVideoElement;
 }
 
@@ -512,6 +589,18 @@ export type ElementKind = keyof WebPageElements;
 
 /** Each kind of element that the code can create: every one but the body. */
 export type CreatableElementKind = Exclude<ElementKind, "body">;
+
+/** An input with its type, as `createElement()` takes it and as a selector finds it. */
+export type TypedInput<TType extends InputType = InputType> =
+  | `input[type='${TType}']`
+  | `input[type="${TType}"]`;
+
+type TypedInputs = {
+  readonly [T in InputType as TypedInput<T>]: IInputElement<T>;
+};
+
+/** The element of each kind, and of each type of input. */
+export interface SelectableElements extends WebPageElements, TypedInputs {}
 
 /** An element of any kind: testing its `kind` tells which one. */
 export type AnyElement = WebPageElements[ElementKind];
@@ -533,22 +622,26 @@ export interface IElementGetter {
      */
     <K extends ElementKind>(kind: K, by: IElementId): WebPageElements[K];
     /**
-     * The element with this kind and id, e.g. `getElement("button#save")`. An id that CSS can't
-     * have as is, such as "a.b" or "1", needs `{ id: "a.b" }`.
-     * @throws {Error} If it is missing, or of another kind.
+     * The element with this kind and id, e.g. `getElement("button#save")`, or
+     * `getElement("input#age[type='number']")` for an input. An id that CSS can't have as is, such
+     * as "a.b" or "1", needs `{ id: "a.b" }`.
+     * @throws {Error} If it is missing, or of another kind or type.
      * @throws {TypeError} If `selector` is not one that `ElementIdSelector` accepts.
      */
-    <S extends string>(selector: ElementIdSelector<S>): WebPageElements[SelectedKind<S>];
+    <S extends string>(selector: ElementIdSelector<S>): SelectableElements[SelectedKind<S>];
   };
 }
 
 /** Creates elements. */
 export interface IElementCreator {
   /**
-   * A new element, which is not on the page until it is appended.
+   * A new element, which is not on the page until it is appended, e.g. `createElement("li")` or
+   * `createElement("input[type='number']")`.
    * @throws {TypeError} If `kind` is unknown, or is "body".
    */
-  readonly createElement: <K extends CreatableElementKind>(kind: K) => WebPageElements[K];
+  readonly createElement: <K extends CreatableElementKind | TypedInput>(
+    kind: K,
+  ) => SelectableElements[K];
 }
 
 /** A web page: what to inject in the code that uses one. */

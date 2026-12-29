@@ -1,4 +1,5 @@
-import type { ElementKind } from "./types.ts";
+import type { InputType } from "./input-types.ts";
+import type { ElementKind, TypedInput } from "./types.ts";
 
 /** What CSS gives a meaning to, and thus can't be written as is in an id or a class. */
 type Reserved =
@@ -23,11 +24,33 @@ type AreNames<S extends string> = S extends `${infer First}.${infer Others}`
     : false
   : IsName<S>;
 
-/** `S` with nothing between its quotes, as a value can contain what separates the parts. */
-type WithoutValues<S extends string> = S extends `${infer Before}="${infer Value}"${infer After}`
+/**
+ * `Rest` is what comes after a quote: the value until the same one, without the value. The type of an
+ * input stays, without quotes, if it is one of `TKept`.
+ */
+type WithoutValue<
+  Before extends string,
+  Quote extends string,
+  Rest extends string,
+  TKept extends string,
+> = Rest extends `${infer Value}${Quote}${infer After}`
   ? Value extends `${string}${"\\" | "\n"}${string}`
     ? "\\"
-    : `${Before}=""${WithoutValues<After>}`
+    : Before extends `${string}[type`
+      ? Value extends "checkbox" | "radio"
+        ? "\\"
+        : `${Before}=${Value extends TKept ? Value : '""'}${WithoutValues<After, TKept>}`
+      : `${Before}=""${WithoutValues<After, TKept>}`
+  : "\\";
+
+/** `S` with nothing between its quotes, as a value can contain what separates the parts. */
+type WithoutValues<
+  S extends string,
+  TKept extends string = never,
+> = S extends `${infer Before}=${infer Quote}${infer Rest}`
+  ? Quote extends '"' | "'"
+    ? WithoutValue<Before, Quote, Rest, TKept>
+    : "\\"
   : S;
 
 /** What comes before the id, the classes and the attributes of a part. */
@@ -114,10 +137,17 @@ type AreParts<S extends string> = S extends `${infer First}${", " | " > "}${infe
 
 type LastPartOf<S extends string> = S extends `${string} ${infer Others}` ? LastPartOf<Others> : S;
 
+/** The kind of a part, with its type if it says the one of an input. */
+type PartKindOf<S extends string> = S extends `${infer Start}:not(${string}`
+  ? PartKindOf<Start>
+  : S extends `input${string}[type=${infer Type extends InputType}]${string}`
+    ? `input[type='${Type}']`
+    : KindNameOf<S>;
+
 /** The kind of the last part of each selector of a list. */
 type LastKindsOf<S extends string> = S extends `${infer First}, ${infer Others}`
-  ? KindNameOf<LastPartOf<First>> | LastKindsOf<Others>
-  : KindNameOf<LastPartOf<S>>;
+  ? PartKindOf<LastPartOf<First>> | LastKindsOf<Others>
+  : PartKindOf<LastPartOf<S>>;
 
 /**
  * `S` itself when it is one of the CSS selectors that a page knows, e.g. `"ul#tasks > li.done"`.
@@ -129,15 +159,30 @@ type LastKindsOf<S extends string> = S extends `${infer First}, ${infer Others}`
 export type ElementSelector<S extends string> =
   AreParts<WithoutValues<S>> extends true ? S : `Not a selector such as "ul#tasks > li.done": ${S}`;
 
-/**
- * `S` itself when it is a kind and an id, e.g. `"input#name"`. Anything else is an error of
- * TypeScript that shows it.
- */
-export type ElementIdSelector<S extends string> = S extends `${ElementKind}#${infer Id}`
-  ? IsName<Id> extends true
-    ? S
-    : `Not a kind and an id such as "input#name": ${S}`
-  : `Not a kind and an id such as "input#name": ${S}`;
+/** Whether `S` is what may follow `"[type="` in `getElement()`: `"'number']"`. */
+type IsInputType<S extends string> = S extends `'${InputType}']` | `"${InputType}"]` ? true : false;
 
-/** The kind of what a selector finds: that of its last part. A list can find several kinds. */
-export type SelectedKind<S extends string> = Extract<LastKindsOf<WithoutValues<S>>, ElementKind>;
+/** Whether `S` is `"input#name"`, or `"input#age[type='number']"`. */
+type IsIdSelector<S extends string> = S extends `input#${infer Id}[type=${infer Type}`
+  ? IsInputType<Type> extends true
+    ? IsName<Id>
+    : false
+  : S extends `${ElementKind}#${infer Id}`
+    ? IsName<Id>
+    : false;
+
+/**
+ * `S` itself when it is a kind and an id, e.g. `"input#name"`, or with the type of an input, e.g.
+ * `"input#age[type='number']"`. Anything else is an error of TypeScript that shows it.
+ */
+export type ElementIdSelector<S extends string> =
+  IsIdSelector<S> extends true ? S : `Not a kind and an id such as "input#name": ${S}`;
+
+/**
+ * The kind of what a selector finds: that of its last part, with the type of an input if it says it.
+ * A list can find several kinds.
+ */
+export type SelectedKind<S extends string> = Extract<
+  LastKindsOf<WithoutValues<S, InputType>>,
+  ElementKind | TypedInput
+>;
