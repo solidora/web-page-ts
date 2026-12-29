@@ -1,4 +1,3 @@
-import { ARIA_ROLES } from "../src/aria-roles.ts";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createWebPageProvider as createDeterministic } from "../src/deterministic.ts";
 import {
@@ -10,6 +9,28 @@ import {
 } from "../src/index.ts";
 import { recordFocus } from "./helpers.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
+
+/** Written again rather than imported: a role that src would lose has to be missed here. */
+const ROLES = `
+alert alertdialog application article banner blockquote button caption cell checkbox
+code columnheader combobox complementary contentinfo definition deletion dialog
+directory document emphasis feed figure form generic grid gridcell group heading img
+insertion link list listbox listitem log main mark marquee math menu menubar
+menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph
+presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar
+search searchbox separator slider spinbutton status strong subscript superscript
+switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree
+treegrid treeitem doc-abstract doc-acknowledgments doc-afterword doc-appendix
+doc-backlink doc-biblioentry doc-bibliography doc-biblioref doc-chapter doc-colophon
+doc-conclusion doc-cover doc-credit doc-credits doc-dedication doc-endnote
+doc-endnotes doc-epigraph doc-epilogue doc-errata doc-example doc-footnote
+doc-foreword doc-glossary doc-glossref doc-index doc-introduction doc-noteref
+doc-notice doc-pagebreak doc-pagefooter doc-pageheader doc-pagelist doc-part
+doc-preface doc-prologue doc-pullquote doc-qna doc-subtitle doc-tip doc-toc
+graphics-document graphics-object graphics-symbol
+`
+  .trim()
+  .split(/\s+/);
 
 const HTML = [
   '<h1 id="title" class="big  blue">Tasks</h1>',
@@ -826,8 +847,8 @@ describe.each(modes)("%s page", (_, create) => {
 
     it("has every role of the standard", () => {
       expect(page.createElement("li").role).toBeUndefined();
-      expect(ARIA_ROLES).toHaveLength(127);
-      expect(readAll("role", "role", ARIA_ROLES)).toEqual(ARIA_ROLES);
+      expect(readAll("role", "role", ROLES)).toEqual(ROLES);
+      expect(writeAll("role", "role", ROLES)).toEqual(ROLES);
       expect(readAll("role", "role", ["Menu", "none presentation", "x"])).toEqual([
         "menu",
         undefined,
