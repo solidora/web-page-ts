@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  max-width: 40rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #8884;
+}
+
+.done span {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.marked {
+  font-weight: bold;
+}
+
+.help {
+  font-size: 0.9rem;
+}
+
+#watermark {
+  position: fixed;
+  inset: 50% 0 auto;
+  z-index: 1;
+  margin: 0;
+  font-size: clamp(1.5rem, 8vw, 4rem);
+  font-weight: bold;
+  text-align: center;
+  opacity: 0.25;
+  /* The clicks go to what is under it. */
+  pointer-events: none;
+}
