@@ -194,6 +194,8 @@ class Elements implements IElementContext {
   ): Promise<IPreparedSwap<AnyElement>> => {
     this.#assertIsNotBody(dom);
     assertFunction("What prepares the new version", prepare);
+    // The copy must have none of the styles of a swap that has just been done.
+    this.#stage.finish(dom);
     const nextDom = dom.cloneNode();
     const next = this.of(kind, nextDom);
     await prepare(next as never);
