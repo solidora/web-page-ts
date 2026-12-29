@@ -2,6 +2,7 @@ import { defineAttributes } from "./attributes.ts";
 import { createClassList } from "./class-list.ts";
 import type { IDomCheckableElement, IDomElement, IDomValueElement } from "./dom.ts";
 import { ElementEventReceiver, type IEventContext } from "./event-receiver.ts";
+import { readAttribute, writeAttribute } from "./held-attributes.ts";
 import { inputKindOf } from "./kinds.ts";
 import type { ElementSelector, SelectedKind } from "./selector-types.ts";
 import type {
@@ -9,6 +10,7 @@ import type {
   ElementKind,
   IClassList,
   IElementFilter,
+  IPreparedSwap,
   SelectableElements,
   WebPageElements,
 } from "./types.ts";
@@ -31,6 +33,14 @@ export interface IElementContext extends IEventContext {
   readonly append: (parent: IDomElement, children: readonly unknown[]) => void;
   /** Takes `dom` off the page, if the page allows it. */
   readonly remove: (dom: IDomElement) => void;
+  /** Prepares a new version of `dom`, which is of this kind. */
+  readonly prepareSwap: (
+    dom: IDomElement,
+    kind: ElementKind,
+    prepare: (next: never) => unknown,
+  ) => Promise<IPreparedSwap<AnyElement>>;
+  /** Lets `dom` have the focus at once, if a swap has just shown it. */
+  readonly finishSwap: (dom: IDomElement) => void;
 }
 
 /** @throws {TypeError} If this attribute would make another kind of an input. */
@@ -81,23 +91,24 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
 
   getAttribute(name: string): string | undefined {
     assertName("The name of an attribute", name);
-    return this.dom.getAttribute(name) ?? undefined;
+    return readAttribute(this.dom, name) ?? undefined;
   }
 
   setAttribute(name: string, value: string): void {
     assertName("The name of an attribute", name);
     assertString("The value of an attribute", value);
     assertKeepsKind(this.kind, this.dom, name, value);
-    this.dom.setAttribute(name, value);
+    writeAttribute(this.dom, name, value);
   }
 
   removeAttribute(name: string): void {
     assertName("The name of an attribute", name);
     assertKeepsKind(this.kind, this.dom, name, null);
-    this.dom.removeAttribute(name);
+    writeAttribute(this.dom, name, null);
   }
 
   focus(): void {
+    this.#context.finishSwap(this.dom);
     this.dom.focus();
   }
 
@@ -111,6 +122,10 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
 
   remove(): void {
     this.#context.remove(this.dom);
+  }
+
+  prepareSwap(prepare: (next: never) => unknown): Promise<IPreparedSwap<AnyElement>> {
+    return this.#context.prepareSwap(this.dom, this.kind, prepare);
   }
 
   closest<K extends ElementKind>(kind: K): WebPageElements[K] | undefined {

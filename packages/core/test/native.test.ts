@@ -28,7 +28,7 @@ describe("the native builder", () => {
   });
 
   it("says that the body isn't there yet", () => {
-    vi.stubGlobal("document", { body: null });
+    vi.stubGlobal("document", { body: null, addEventListener: () => {} });
     const page = createWebPageProvider().asNative().create();
     expect(() => page.body).toThrow(
       new Error("The page has no body yet: load this code as a module, or after the body"),

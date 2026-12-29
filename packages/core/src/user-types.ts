@@ -5,6 +5,7 @@ import type {
   IElementId,
   IModifierKeys,
   IPointerPosition,
+  IPreparedSwap,
   IWebPageProvider,
   SelectableElements,
   TypedInput,
@@ -120,6 +121,9 @@ export interface IManualElementsGetter {
 export type ManualElement<K extends ElementKind | TypedInput = ElementKind> = {
   readonly user: ElementUser<K>;
   closest<C extends ElementKind>(kind: C): ManualElement<C> | undefined;
+  prepareSwap(
+    prepare: (next: ManualElement<K>) => void | Promise<void>,
+  ): Promise<IPreparedSwap<ManualElement<K>>>;
 } & IManualElementsGetter &
   // Last: the methods above are the ones to use.
   SelectableElements[K];

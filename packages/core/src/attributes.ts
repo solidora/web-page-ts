@@ -10,6 +10,7 @@ import {
 } from "./attribute-types.ts";
 import { AUTOCOMPLETE_TYPE } from "./autocomplete.ts";
 import type { IDomElement } from "./dom.ts";
+import { readAttribute, writeAttribute } from "./held-attributes.ts";
 import { INPUT_TYPES, limitOf } from "./input-types.ts";
 import type { CrossOrigin, ElementKind, IElement, WebPageElements } from "./types.ts";
 import { describe } from "./validation.ts";
@@ -191,16 +192,14 @@ const propertyFor = (
   return {
     configurable: true,
     get(this: IAttributeOwner): unknown {
-      return typeFor(this.dom).read(this.dom.getAttribute(attribute));
+      return typeFor(this.dom).read(readAttribute(this.dom, attribute));
     },
     set(this: IAttributeOwner, value: unknown) {
       const { expected, accepts, write = textOf } = typeFor(this.dom);
       if (!accepts(value)) {
         throw new TypeError(`The ${property} must be ${expected}, not ${describe(value)}`);
       }
-      const text = write(value);
-      if (text === undefined) this.dom.removeAttribute(attribute);
-      else this.dom.setAttribute(attribute, text);
+      writeAttribute(this.dom, attribute, write(value) ?? null);
     },
   };
 };

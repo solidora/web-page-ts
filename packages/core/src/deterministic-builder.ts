@@ -1,5 +1,5 @@
 import { createInitialElements, type IInitialElements, readElements } from "./initial-elements.ts";
-import { MemoryDocument } from "./memory-document.ts";
+import { createMemoryStage, MemoryDocument } from "./memory-document.ts";
 import type { MemoryElement } from "./memory-element.ts";
 import { MemoryUser } from "./memory-user.ts";
 import { WebPage } from "./page.ts";
@@ -71,6 +71,7 @@ function createManualPage({ elements, keyboard }: ManualOptions): IManualWebPage
   const user = new MemoryUser(document, isMac);
   const page = new WebPage(document, {
     isMac,
+    stage: createMemoryStage(document),
     complete: (element, dom) =>
       Object.defineProperty(element, "user", { value: user.of(dom as MemoryElement) }),
   });

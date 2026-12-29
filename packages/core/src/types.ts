@@ -274,6 +274,18 @@ export type ReferrerPolicy =
   | "strict-origin-when-cross-origin"
   | "unsafe-url";
 
+/** A new version of an element, ready to be shown. */
+export interface IPreparedSwap<TElement> {
+  /**
+   * Replaces the old version by the new one, which this gives.
+   * @throws {Error} If this was already done or disposed of, or the old one isn't on the page.
+   */
+  swap(): TElement;
+  /** Forgets the new version. After `swap()`, this does nothing. */
+  dispose(): void;
+  [Symbol.dispose](): void;
+}
+
 /** An element of the page: the same object each time, so `===` compares two elements. */
 export interface IElement<TKind extends ElementKind = ElementKind>
   extends IElementsGetter, IPageEventReceiver, IFocusEventReceiver, IAriaAttributes {
@@ -337,6 +349,19 @@ export interface IElement<TKind extends ElementKind = ElementKind>
    * @throws {TypeError} If it is the body.
    */
   remove(): void;
+  /**
+   * Prepares a new version of this element, to show it later in one go with `swap()`. `prepare` gets
+   * a copy of this element with nothing inside, which isn't on the page: it fills it, and can be
+   * async. The browser then draws it without showing it, so that `swap()` is fast.
+   *
+   * What has the same id and kind in both versions keeps its focus, its scroll position and what
+   * the user typed, checked or chose. Listeners stay on the old elements.
+   * @throws {Error} If this element isn't on the page. As for any other error, the promise rejects.
+   * @throws {TypeError} If it is the body.
+   */
+  prepareSwap(
+    prepare: (next: WebPageElements[TKind]) => void | Promise<void>,
+  ): Promise<IPreparedSwap<WebPageElements[TKind]>>;
   /**
    * The element itself, or its nearest parent, of this kind.
    * @throws {TypeError} If `kind` is unknown.

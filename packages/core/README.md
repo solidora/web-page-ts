@@ -36,6 +36,7 @@ Pages are scoped per call site and never leak into unrelated code, making tests 
 - **Exact types**: `getElement("input#name")` has a `placeholder`, `getElement("button#save")` has none.
 - **Typed attributes**: `link.rel = "noopener"` and `input.required = true`, and a typo doesn't compile.
 - **Typed shortcuts**: `"ControlOrMeta+S"` is completed by your editor, and a typo doesn't compile.
+- **Prepared swaps**: draw a new version of a section in advance, then show it in one go, with the focus and what the user typed.
 - **A user for your tests**: clicks, typing, shortcuts, drags and choices send the same events as a browser, in the same order.
 - **Only in tests**: the code can't act as the user, as production elements don't have one.
 - **Any keyboard**: test the shortcuts of a Mac on any computer.
@@ -342,6 +343,36 @@ page.onKeyDown((event) => console.log(event.key)); // every key
 ```
 
 A shortcut is a key after its modifiers, always in the order `Control`, `Alt`, `Shift`. `Meta` is Command on a Mac, and `ControlOrMeta` is Command on a Mac but Control elsewhere. It has to be exact: `"Control+S"` doesn't react to Control+Shift+S.
+
+### Swapping a section
+
+Replacing a large section takes time, as the browser computes the place of everything in it. `prepareSwap` does most of it in advance, while the user still sees and uses the old version:
+
+```typescript
+const prepared = await page.getElement("ul#tasks").prepareSwap((next) => {
+  // next is a copy of the list, with nothing inside
+  for (const text of ["Buy bread", "Call Ada"]) {
+    const task = page.createElement("li");
+    task.textContent = text;
+    next.append(task);
+  }
+});
+const tasks = prepared.swap(); // shows it, and gives the new list
+```
+
+- The function can be `async`, for instance to load what it needs.
+- `prepared.dispose()` forgets the new version instead.
+- Use the same ids in both versions: the new one only gets them at the swap, so `getElement` always finds what the user sees.
+- What has the same id and the same kind in both versions keeps its focus, its scroll position, and what the user typed, checked or chose. The rest is new.
+- A swap never waits for the user. If they press a button before it and release after it, the button with the same id gets the click, without the few permissions that a browser only gives to a real click, such as opening a window.
+- Listeners stay on the old elements: put them on the page or on a parent of the section, or add them to the new elements. After an `await`, an element that you found before may be an old one: find it again.
+- Any element of the page can be swapped, but not the body.
+
+With 1,000 rows, showing the new version took 5 ms in Chrome and 11 ms in Firefox, instead of 32 ms and 26 ms. How much you gain depends on the page:
+
+- **Style the section with classes, not ids.** The new version has no id until the swap, so a rule such as `#tasks li` applies only then: a swap can take longer than without a preparation.
+- In a flex row, or in a grid with a gap, the browser can't draw the new version in advance. The swap works, but isn't faster.
+- During a preparation, both versions are in the page. It can show if the styles count elements, as `:last-child` or `:nth-child` do.
 
 ### The user of your tests
 

@@ -2,6 +2,7 @@ import { ancestryOf } from "./ancestry.ts";
 import type { IDomDocument, IDomElement, IDomEvent } from "./dom.ts";
 import { createElement, type IElementContext } from "./element.ts";
 import { EventReceiver } from "./event-receiver.ts";
+import { moveAttributes, releaseAttributes } from "./held-attributes.ts";
 import { kindOf, tagNameOf } from "./kinds.ts";
 import {
   assertKind,
@@ -11,6 +12,7 @@ import {
   readNewKind,
   readSelectors,
 } from "./selector.ts";
+import { type ISwapStage, PreparedSwap } from "./swap.ts";
 import type {
   AnyElement,
   ElementKind,
@@ -19,10 +21,11 @@ import type {
   IElementFilter,
   IElementGetter,
   IElementsGetter,
+  IPreparedSwap,
   IWebPageProvider,
   WebPageElements,
 } from "./types.ts";
-import { assertName, assertObject, describe } from "./validation.ts";
+import { assertFunction, assertName, assertObject, describe } from "./validation.ts";
 
 /** What makes a page of a document. */
 export interface IPageSettings {
@@ -30,6 +33,7 @@ export interface IPageSettings {
   readonly isMac: boolean;
   /** Adds what only the elements of a mode have. */
   readonly complete?: (element: AnyElement, dom: IDomElement) => void;
+  readonly stage: ISwapStage;
 }
 
 /** The DOM's element of each of ours, and its document. */
@@ -80,10 +84,12 @@ class Elements implements IElementContext {
   readonly isMac: boolean;
   readonly #document: IDomDocument;
   readonly #complete: IPageSettings["complete"];
+  readonly #stage: ISwapStage;
   readonly #known = new WeakMap<IDomElement, AnyElement>();
 
-  constructor(document: IDomDocument, { isMac, complete }: IPageSettings) {
+  constructor(document: IDomDocument, { isMac, complete, stage }: IPageSettings) {
     this.#document = document;
+    this.#stage = stage;
     this.isMac = isMac;
     this.#complete = complete;
   }
@@ -128,11 +134,19 @@ class Elements implements IElementContext {
     const [name, ...others] = new Set(
       selectors.map((parts) => tagNameOf(parts[parts.length - 1].kind)),
     );
+    const isWanted = this.#isWantedIn(root);
     // One list for all the selectors, so that the elements are in page order, and only there once.
     return Array.from(root.getElementsByTagName(others.length === 0 ? name : "*"))
-      .filter((dom) => selectors.some((parts) => isSelected(dom, parts)))
+      .filter((dom) => selectors.some((parts) => isSelected(dom, parts)) && isWanted(dom))
       .map((dom) => this.of(kindOf(dom) as ElementKind, dom));
   };
+
+  /** What the code of `root` can find: a version that waits only finds its own elements. */
+  #isWantedIn(root: unknown): (dom: IDomElement) => boolean {
+    const { isConcealed } = this.#stage;
+    if (isElement(root) && isConcealed(root)) return () => true;
+    return (dom) => !isConcealed(dom);
+  }
 
   readonly closestTo = <K extends ElementKind>(
     from: IDomElement,
@@ -145,7 +159,11 @@ class Elements implements IElementContext {
 
   readonly append = (parent: IDomElement, children: readonly unknown[]): void => {
     // Every child is checked before the first one moves.
-    for (const dom of children.map((child) => this.#readChild(parent, child))) parent.append(dom);
+    for (const dom of children.map((child) => this.#readChild(parent, child))) {
+      this.#stage.settle(dom);
+      moveAttributes(dom, parent);
+      parent.append(dom);
+    }
   };
 
   #readChild(parent: IDomElement, child: unknown): IDomElement {
@@ -162,7 +180,27 @@ class Elements implements IElementContext {
 
   readonly remove = (dom: IDomElement): void => {
     this.#assertIsNotBody(dom);
+    this.#stage.settle(dom);
     dom.remove();
+    releaseAttributes(dom);
+  };
+
+  readonly finishSwap = (dom: IDomElement): void => this.#stage.finish(dom);
+
+  readonly prepareSwap = async (
+    dom: IDomElement,
+    kind: ElementKind,
+    prepare: (next: never) => unknown,
+  ): Promise<IPreparedSwap<AnyElement>> => {
+    this.#assertIsNotBody(dom);
+    assertFunction("What prepares the new version", prepare);
+    const nextDom = dom.cloneNode();
+    const next = this.of(kind, nextDom);
+    await prepare(next as never);
+    if (!dom.isConnected || this.#stage.isConcealed(dom)) {
+      throw new Error("The element to replace is not on the page");
+    }
+    return new PreparedSwap(dom, next, await this.#stage.stage(dom, nextDom));
   };
 
   #assertIsNotBody(dom: IDomElement): void {

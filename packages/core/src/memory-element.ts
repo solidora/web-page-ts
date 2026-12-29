@@ -32,6 +32,15 @@ const CLEAN_VALUES: Readonly<Partial<Record<ElementKind, (value: string) => stri
   textarea: (value) => value.replace(/\r\n?/g, "\n"),
 };
 
+/** Gives to a field the value or the state of another one of the same kind. */
+function copyValue(from: MemoryElement, to: MemoryElement): void {
+  if (from.kind === "checkbox" || from.kind === "radio") to.checked = from.checked;
+  // The new list may not have what the user chose: it then keeps its own choice.
+  else if (from.kind !== "select" || to.options.some(({ value }) => value === from.value)) {
+    to.value = from.value;
+  }
+}
+
 /** The option that a list has until something chooses one, if any. */
 function findInitial(list: MemoryElement): MemoryElement | undefined {
   const selected = list.options.filter((option) => option.hasAttribute("selected"));
@@ -72,8 +81,12 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   #checked: boolean | undefined;
   /** Until it is set, a list has its first option. `null`: none. */
   #chosen: MemoryElement | null | undefined;
+  /** Whether the user typed, checked or chose something in it. */
+  isChangedByUser = false;
   /** The value before what the user wrote since the last "change" event. */
   #valueBefore: string | undefined;
+  /** What continues it in the version of the page that replaced it. */
+  #successor: MemoryElement | undefined;
 
   constructor(localName: string, document: MemoryDocument) {
     super();
@@ -119,11 +132,16 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
 
   append(child: MemoryElement): void {
     child.remove();
-    child.#parent = this;
     this.#content = [...this.#content, child];
+    child.#join(this);
+  }
+
+  #join(parent: MemoryElement): void {
+    this.#parent = parent;
     // A checked radio button unchecks those of the group it joins.
-    for (const added of [child, ...child.descendants]) {
-      if (added.kind === "radio" && added.checked) added.checked = true;
+    const added = [this, ...this.descendants];
+    for (const radio of added.filter(({ kind, checked }) => kind === "radio" && checked)) {
+      radio.checked = true;
     }
   }
 
@@ -132,6 +150,24 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
     if (parent === null) return;
     parent.#content = parent.#content.filter((item) => item !== this);
     this.#parent = null;
+  }
+
+  get isConnected(): boolean {
+    return this.isOnPage;
+  }
+
+  replaceWith(other: MemoryElement): void {
+    const parent = this.#parent!;
+    other.remove();
+    parent.#content = parent.#content.map((item) => (item === this ? other : item));
+    this.#parent = null;
+    other.#join(parent);
+  }
+
+  cloneNode(): MemoryElement {
+    const clone = this.#document.createElement(this.localName);
+    for (const [name, value] of this.#attributes) clone.setAttribute(name, value);
+    return clone;
   }
 
   get textContent(): string {
@@ -249,6 +285,23 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   /** The radio button of the same group that is checked. */
   get checkedInGroup(): MemoryElement | undefined {
     return this.#radioGroup.find(({ checked }) => checked);
+  }
+
+  // ---------------------------------------------------------------- swap
+
+  /** What the user finds at the place of this element, now. */
+  get latest(): MemoryElement {
+    return this.#successor?.latest ?? this;
+  }
+
+  /** Gives its place to `next`, if any, with what the user did here. */
+  giveWay(next: MemoryElement | undefined): void {
+    if (next === undefined) return;
+    this.#successor = next;
+    if (!this.isChangedByUser) return;
+    next.isChangedByUser = true;
+    copyValue(this, next);
+    next.#valueBefore = this.#valueBefore;
   }
 
   // ---------------------------------------------------------------- focus

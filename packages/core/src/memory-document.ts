@@ -1,6 +1,7 @@
 import type { IDomDocument } from "./dom.ts";
 import { MemoryElement } from "./memory-element.ts";
 import { type EventDetails, MemoryEventTarget, sendEvent } from "./memory-events.ts";
+import { type ISwapStage, continuationOf } from "./swap.ts";
 
 /** The document of a page in memory, without layout, style or script. */
 export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
@@ -44,6 +45,17 @@ export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
     sendEvent([focused], "blur");
   }
 
+  /** Shows `next` in place of `current`: what goes on in one goes on in the other. */
+  swap(current: MemoryElement, next: MemoryElement): void {
+    const { focused } = this;
+    const continued = continuationOf(current, next);
+    current.replaceWith(next);
+    const olds: readonly MemoryElement[] = [current, ...current.descendants];
+    for (const from of olds) from.giveWay(continued(from));
+    // Not an event: the user didn't move.
+    this.#focused = focused?.latest;
+  }
+
   /** Says that the user is done with changing `element`, if they did. */
   finishChange(element: MemoryElement): void {
     if (element.finishChange()) this.send(element, "change");
@@ -57,3 +69,14 @@ export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
     return sendEvent([...element.ancestry, this], type, details);
   }
 }
+
+/** Swaps the elements of a page in memory: there is nothing to draw in advance. */
+export const createMemoryStage = (document: MemoryDocument): ISwapStage => ({
+  stage: async (current, next) => ({
+    show: () => document.swap(current as MemoryElement, next as MemoryElement),
+    cancel: () => {},
+  }),
+  isConcealed: () => false,
+  settle: () => {},
+  finish: () => {},
+});
