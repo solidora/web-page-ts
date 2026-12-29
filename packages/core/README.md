@@ -221,9 +221,10 @@ page.getElements("input, textarea").map(({ value }) => value);
 | -------------------- | ----------------------------------------------------------------------------- |
 | `li`                 | A kind: each part starts with one                                             |
 | `li#first`           | With this id                                                                  |
+| `input[type='date']` | An input of this type, with [its own types](#inputs)                          |
 | `li.done.urgent`     | With these classes, which come after the id                                   |
 | `input[required]`    | With this attribute, which comes after the classes                            |
-| `a[target="_blank"]` | With this exact value, always in double quotes                                |
+| `a[target="_blank"]` | With this exact value, in double or single quotes                             |
 | `a[href^="https"]`   | With a value that starts so. `$=` is for its end, and `*=` for any part of it |
 | `li:not(.done)`      | Without this class, or this attribute: `:not([title])`. It comes last         |
 | `ul#tasks button`    | Inside, at any depth                                                          |
@@ -261,25 +262,51 @@ A method that finds nothing gives `undefined`, never `null`.
 
 The usual attributes are properties, typed by the kind. One that is missing is an empty text, or `false`:
 
-| Kind                 | Properties                                                                |
-| -------------------- | ------------------------------------------------------------------------- |
-| Every element        | `id`, `title`, `lang`, `accessKey`, `hidden`, `inert`                     |
-| `a`                  | `href`, `target`, `rel`, `download`, `hreflang`, `type`, `ping`           |
-| `img`                | `src`, `alt`, `srcset`, `sizes`, `useMap`, `isMap`                        |
-| `audio`, `video`     | `src`, `controls`, `autoplay`, `loop`, and `poster` on `video`            |
-| `iframe`             | `src`, `name`, `allow`                                                    |
-| `form`               | `name`, `action`, `target`, `rel`, `noValidate`                           |
-| `fieldset`           | `name`, `disabled`                                                        |
-| `label`              | `htmlFor`                                                                 |
-| `input`, `textarea`  | `name`, `placeholder`, `autocomplete`, `required`, `readOnly`, `disabled` |
-| `input`              | also `accept`, `pattern`, `min`, `max`, `step`, `multiple`                |
-| `select`             | `name`, `autocomplete`, `required`, `multiple`, `disabled`                |
-| `checkbox`, `radio`  | `name`, `required`, `disabled`                                            |
-| `button`             | `name`, `value`, `disabled`                                               |
-| `option`, `optgroup` | `label`, `disabled`                                                       |
-| `details`, `dialog`  | `open`                                                                    |
+| Kind                 | Properties                                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every element        | `id`, `title`, `lang`, `dir`, `accessKey`, `hidden`, `inert`, `contentEditable`, `draggable`, `spellcheck`, `translate`, `inputMode`, `enterKeyHint` |
+| `a`                  | `href`, `target`, `rel`, `download`, `hreflang`, `type`, `ping`, `referrerPolicy`                                                                    |
+| `img`                | `src`, `alt`, `srcset`, `sizes`, `useMap`, `isMap`, `loading`, `decoding`, `fetchPriority`, `crossOrigin`, `referrerPolicy`                          |
+| `audio`, `video`     | `src`, `controls`, `autoplay`, `loop`, `preload`, `crossOrigin`, and `poster` on `video`                                                             |
+| `iframe`             | `src`, `name`, `allow`, `loading`, `referrerPolicy`                                                                                                  |
+| `form`               | `name`, `action`, `method`, `enctype`, `target`, `rel`, `autocomplete`, `noValidate`                                                                 |
+| `fieldset`           | `name`, `disabled`                                                                                                                                   |
+| `label`              | `htmlFor`                                                                                                                                            |
+| `input`, `textarea`  | `name`, `placeholder`, `autocomplete`, `required`, `readOnly`, `disabled`                                                                            |
+| `input`              | also `type`, `accept`, `pattern`, `min`, `max`, `step`, `multiple`                                                                                   |
+| `select`             | `name`, `autocomplete`, `required`, `multiple`, `disabled`                                                                                           |
+| `checkbox`, `radio`  | `name`, `required`, `disabled`                                                                                                                       |
+| `button`             | `type`, `name`, `value`, `disabled`                                                                                                                  |
+| `option`, `optgroup` | `label`, `disabled`                                                                                                                                  |
+| `details`, `dialog`  | `open`                                                                                                                                               |
+| `th`                 | `scope`                                                                                                                                              |
 
-Addresses, such as `href`, `src` or `action`, are what is written, e.g. `"/help"`: the DOM gives the whole address instead. `autocomplete` is also what is written, where the DOM ignores a value that it doesn't know.
+Those that only have some values have them as their type, so that a typo doesn't compile:
+
+```typescript
+page.getElement("button#save").type = "submit"; // "submit" | "button" | "reset"
+page.getElement("input#mail").autocomplete = "work email";
+page.getElement("img#logo").loading = "lasy"; // doesn't compile
+```
+
+When one is missing or has a wrong value, it is the default of HTML, such as `"submit"` for a button. If HTML has none, or lets the browser choose, it is `undefined`. Setting `undefined` removes it.
+
+Addresses, such as `href`, `src` or `action`, are what is written, e.g. `"/help"`: the DOM gives the whole address instead.
+
+#### Inputs
+
+`min` and `max` depend on the type of the input. Say it in the selector, and TypeScript knows it:
+
+```typescript
+page.getElement("input#age[type='number']").min = 18; // number | undefined
+page.getElement("input#birth[type='date']").max = "2030-01-31"; // no Date: a text, which TypeScript checks
+page.getElement("input#age").min; // a number, or the text of a date or a time
+page.createElement("input[type='time']");
+```
+
+`getElement` throws when the input has another type. A date that doesn't exist, such as `"2030-02-31"`, throws a `TypeError`. A checkbox and a radio button are kinds of their own: `checkbox#done`, and not `input[type='checkbox']`.
+
+#### ARIA
 
 Every element also has `role` and the ARIA attributes, such as `ariaLabel` for `aria-label`, with exact types:
 

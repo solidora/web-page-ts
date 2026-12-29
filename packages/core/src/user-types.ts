@@ -6,7 +6,8 @@ import type {
   IModifierKeys,
   IPointerPosition,
   IWebPageProvider,
-  WebPageElements,
+  SelectableElements,
+  TypedInput,
 } from "./types.ts";
 import type { ElementIdSelector, ElementSelector, SelectedKind } from "./selector-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
@@ -87,7 +88,10 @@ export interface ISelectUser extends IElementUser {
 }
 
 /** What the user can do on each kind of element. */
-export type ElementUser<K extends ElementKind = ElementKind> = K extends "input" | "textarea"
+export type ElementUser<K extends ElementKind | TypedInput = ElementKind> = K extends
+  | "input"
+  | "textarea"
+  | TypedInput
   ? ITextFieldUser
   : K extends "select"
     ? ISelectUser
@@ -113,15 +117,15 @@ export interface IManualElementsGetter {
 }
 
 /** An element of a manual page: the same as in production, and what the user does on it. */
-export type ManualElement<K extends ElementKind = ElementKind> = {
+export type ManualElement<K extends ElementKind | TypedInput = ElementKind> = {
   readonly user: ElementUser<K>;
   closest<C extends ElementKind>(kind: C): ManualElement<C> | undefined;
 } & IManualElementsGetter &
   // Last: the methods above are the ones to use.
-  WebPageElements[K];
+  SelectableElements[K];
 
-/** The element of each kind, on a manual page. */
-export type ManualElements = { readonly [K in ElementKind]: ManualElement<K> };
+/** The element of each kind, and of each type of input, on a manual page. */
+export type ManualElements = { readonly [K in ElementKind | TypedInput]: ManualElement<K> };
 
 /** A page in memory, whose user is the test. */
 export interface IManualWebPageProvider extends IWebPageProvider {
@@ -133,7 +137,9 @@ export interface IManualWebPageProvider extends IWebPageProvider {
   getElements<S extends string>(
     selector: ElementSelector<S>,
   ): readonly ManualElements[SelectedKind<S>][];
-  readonly createElement: <K extends CreatableElementKind>(kind: K) => ManualElement<K>;
+  readonly createElement: <K extends CreatableElementKind | TypedInput>(
+    kind: K,
+  ) => ManualElement<K>;
   readonly body: ManualElement<"body">;
   readonly user: IPageUser;
 }

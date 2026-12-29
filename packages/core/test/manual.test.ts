@@ -728,8 +728,8 @@ describe("the manual builder", () => {
   });
 
   it.each<[string, (body: IInitialElements) => unknown]>([
-    ['withElement() can\'t create a "body"', (body) => body.withElement("body" as "p")],
-    ['withElement() can\'t create a "svg"', (body) => body.withElement("svg" as "p")],
+    ["A page has only one body", (body) => body.withElement("body" as "p")],
+    ['There is no kind of element "svg"', (body) => body.withElement("svg" as "p")],
     ['The options of an element must be an object, not "a"', (b) => b.withElement("p", "a" as {})],
     ['The kind "p" has no option value', (body) => body.withElement("p", { value: "a" } as {})],
     [
@@ -797,6 +797,10 @@ describe("the manual builder", () => {
       (body) => body.withElement("radio", { attributes: { type: "text" } }),
     ],
     [
+      'The type of this input is already "number"',
+      (body) => body.withElement("input[type='number']", { attributes: { type: "text" } }),
+    ],
+    [
       'withElement() takes a function, e.g. (list) => list.withElement("li", { textContent: "Buy bread" })',
       (body) => body.withElement("ul", {}, null as never),
     ],
@@ -809,6 +813,19 @@ describe("the manual builder", () => {
         }),
       ),
     ).toThrow(new TypeError(message));
+  });
+
+  it("has inputs with a type", () => {
+    const page = createPage((body) =>
+      body
+        .withElement("input[type='number']", { id: "age", value: "18", attributes: { min: "1" } })
+        .withElement('input[type="date"]', { id: "birth", disabled: true }),
+    );
+    const age = page.getElement("input#age[type='number']");
+    expect([age.type, age.min, age.value]).toEqual(["number", 1, "18"]);
+    age.user.type("0");
+    expect(age.value).toBe("180");
+    expect(page.getElement("input#birth[type='date']").disabled).toBe(true);
   });
 
   it("writes the options as HTML does", () => {
