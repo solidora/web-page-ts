@@ -21,6 +21,10 @@ const builder = createWebPageProvider().asManual((manual) => manual.withInitialB
 const create = (): IManualWebPageProvider => builder.create();
 
 describe("a manual page", () => {
+  test("create", async ({ bench }) => {
+    await bench("create a provider", () => createWebPageProvider().asManual().create()).run();
+  });
+
   test("creates 100 elements", async ({ bench }) => {
     await bench("creates 100 elements", () => {
       create();
