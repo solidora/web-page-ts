@@ -1,7 +1,7 @@
 import { describe, test } from "vite-plus/test";
 import {
   createWebPageProvider,
-  type IInitialElements,
+  type IContentBuilder,
   type IManualWebPageProvider,
 } from "../src/deterministic.ts";
 
@@ -11,9 +11,9 @@ import {
 /** Operations per benchmark iteration: one takes too little time to measure on its own. */
 const BATCH = 100;
 
-const list = (body: IInitialElements): IInitialElements =>
-  body.withElement("input", { id: "name" }).withElement("ul", { id: "list" }, (items) => {
-    for (let index = 0; index < BATCH; index++) items.withElement("li", { id: `item-${index}` });
+const list = (body: IContentBuilder): IContentBuilder =>
+  body.with("input", { id: "name" }).with("ul", { id: "list" }, (items) => {
+    for (let index = 0; index < BATCH; index++) items.with("li", { id: `item-${index}` });
     return items;
   });
 
@@ -28,43 +28,43 @@ describe("a manual page", () => {
   });
 
   const page = create();
-  const last = page.getElement("li", { id: `item-${BATCH - 1}` });
+  const last = page.get("li", { id: `item-${BATCH - 1}` });
   let clicks = 0;
   page.onClick(() => clicks++);
   page.onKeyDown("Control+S", () => clicks++);
 
   test("finds the last of 100 elements, 100 times", async ({ bench }) => {
     await bench("finds the last of 100 elements, 100 times", () => {
-      for (let index = 0; index < BATCH; index++) page.getElement("li", { id: last.id });
+      for (let index = 0; index < BATCH; index++) page.get("li", { id: last.id });
     }).run();
   });
 
   test("lists 100 elements with a selector", async ({ bench }) => {
     await bench("lists 100 elements with a selector", () => {
-      page.getElements("body > ul#list li");
+      page.getAll("body > ul#list li");
     }).run();
   });
 
   test("clicks 100 times", async ({ bench }) => {
     await bench("clicks 100 times", () => {
-      for (let index = 0; index < BATCH; index++) last.user.click();
+      for (let index = 0; index < BATCH; index++) last.actor.click();
     }).run();
   });
 
   test("presses a shortcut 100 times", async ({ bench }) => {
     await bench("presses a shortcut 100 times", () => {
-      for (let index = 0; index < BATCH; index++) page.user.press("Control+S");
+      for (let index = 0; index < BATCH; index++) page.actor.press("Control+S");
     }).run();
   });
 
   test("swaps a list of 100 elements", async ({ bench }) => {
     const other = create();
     await bench("swaps a list of 100 elements", async () => {
-      const prepared = await other.getElement("ul#list").prepareSwap((next) => {
+      const prepared = await other.get("ul#list").prepareSwap((next) => {
         for (let index = 0; index < BATCH; index++) {
-          const item = other.createElement("li");
+          const item = other.create("li");
           item.id = `item-${index}`;
-          next.append(item);
+          next.content.add([item]);
         }
       });
       prepared.swap();
@@ -72,11 +72,11 @@ describe("a manual page", () => {
   });
 
   test("types 100 characters", async ({ bench }) => {
-    const name = page.getElement("input", { id: "name" });
+    const name = page.get("input#name");
     const text = "a".repeat(BATCH);
     await bench("types 100 characters", () => {
       name.value = "";
-      name.user.type(text);
+      name.actor.type(text);
     }).run();
   });
 });

@@ -7,15 +7,15 @@ const page = createWebPageProvider()
     manual
       .withInitialBody((body) =>
         body
-          .withElement("input", { id: "name" })
-          .withElement("checkbox", { id: "done" })
-          .withElement("select", { id: "country" }, (country) =>
+          .with("input", { id: "name" })
+          .with("checkbox", { id: "done" })
+          .with("select", { id: "country" }, (country) =>
             country
-              .withElement("option", { value: "FR", textContent: "France" })
-              .withElement("option", { value: "BE", textContent: "Belgium" }),
+              .with("option", { value: "FR" }, (option) => option.withText("France"))
+              .with("option", { value: "BE" }, (option) => option.withText("Belgium")),
           )
-          .withElement("ul", { id: "tasks" }, (tasks) =>
-            tasks.withElement("li", { textContent: "Buy bread" }),
+          .with("ul", { id: "tasks" }, (tasks) =>
+            tasks.with([{ kind: "li", content: ["Buy bread"] }]),
           ),
       )
       .withKeyboard("mac"),
@@ -23,54 +23,52 @@ const page = createWebPageProvider()
   .create();
 
 export const done: Promise<void> = scenario({
-  "the user types": () => {
-    const name = page.getElement("input", { id: "name" });
+  "the actor types": () => {
+    const name = page.get("input", { id: "name" });
     const values: string[] = [];
-    name.onInput(() => values.push(name.value));
-    name.user.type("hé🎉");
+    name.onValueChanging(({ value }) => values.push(value));
+    name.actor.type("hé🎉");
     check(values.join() === "h,hé,hé🎉", `values: got ${values.join()}`);
   },
-  "the user clicks and chooses": () => {
-    const box = page.getElement("checkbox", { id: "done" });
-    box.user.click();
+  "the actor clicks and chooses": () => {
+    const box = page.get("checkbox", { id: "done" });
+    box.actor.click();
     check(box.checked, "checkbox");
-    const country = page.getElement("select", { id: "country" });
-    country.user.selectOption("BE");
+    const country = page.get("select", { id: "country" });
+    country.actor.selectOption("BE");
     check(country.value === "BE", "country");
   },
-  "the user presses a shortcut until it is disposed of": () => {
+  "the actor presses a shortcut until it is disposed of": () => {
     let count = 0;
     const listener = page.onKeyDown("ControlOrMeta+S", (event) => {
       count++;
-      event.preventDefault();
+      event.skipBrowserAction();
     });
-    check(page.user.press("Meta+S").defaultPrevented, "prevented");
-    page.user.press("Control+S");
+    check(page.actor.press("Meta+S").isBrowserActionSkipped, "prevented");
+    page.actor.press("Control+S");
     listener[Symbol.dispose]();
-    page.user.press("Meta+S");
+    page.actor.press("Meta+S");
     check(count === 1, `calls: got ${count}`);
   },
   "elements are added and removed": () => {
-    const tasks = page.getElement("ul", { id: "tasks" });
-    const task = page.createElement("li");
-    task.textContent = "Call Ada";
-    tasks.append(task);
-    tasks.onClick(({ target }) => target.closest("li")?.remove());
-    tasks.getElements("li")[0]?.user.click();
-    check(tasks.textContent === "Call Ada", `tasks: got ${tasks.textContent}`);
-    checkThrows(() => page.getElement("ul", { id: "name" }), Error, "wrong kind");
-    check(page.getElement("ul#tasks") === tasks, "same element, by selector");
-    check(page.getElements('table, ul[id="tasks"]')[0] === tasks, "elements of two selectors");
-    checkThrows(() => page.getElements("form + li" as "li"), TypeError, "wrong selector");
+    const tasks = page.get("ul", { id: "tasks" });
+    tasks.content.add("li", { "data-task": 2 }, (task) => task.withText("Call Ada"));
+    tasks.onClick("li", ({ element }) => element.remove());
+    tasks.getAll("li")[0]?.actor.click();
+    check(tasks.content.text === "Call Ada", `tasks: got ${tasks.content.text}`);
+    checkThrows(() => page.get("ul", { id: "name" }), Error, "wrong kind");
+    check(page.get("ul#tasks") === tasks, "same element, by selector");
+    check(page.getAll('table, ul[id="tasks"]')[0] === tasks, "elements of two selectors");
+    checkThrows(() => page.getAll("form + li" as "li"), TypeError, "wrong selector");
   },
   "a new version replaces a section": async () => {
-    const tasks = page.getElement("ul#tasks");
+    const tasks = page.get("ul#tasks");
     const prepared = await tasks.prepareSwap((next) => {
-      next.append(page.createElement("li"));
+      next.content.add("li");
     });
-    check(page.getElement("ul#tasks") === tasks, "the old version, until the swap");
+    check(page.get("ul#tasks") === tasks, "the old version, until the swap");
     const shown = prepared.swap();
-    check(page.getElement("ul#tasks") === shown, "the new version");
+    check(page.get("ul#tasks") === shown, "the new version");
     checkThrows(() => prepared.swap(), Error, "swapped twice");
   },
 });

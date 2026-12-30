@@ -7,8 +7,8 @@ const EVENTS = {
   pointermove: ["onPointerMove"],
   pointerup: ["onPointerUp"],
   click: ["onClick", "state"],
-  input: ["onInput", "state"],
-  change: ["onChange", "state"],
+  input: ["onValueChanging", "state"],
+  change: ["onValueChanged", "state"],
   keydown: ["onKeyDown"],
   keyup: ["onKeyUp"],
 } as const;
@@ -25,7 +25,7 @@ export function record(log: string[], receiver: IPageEventReceiver): void {
     const listen: IPageEventReceiver["onClick"] = receiver[method as "onClick"].bind(receiver);
     listen((event) => {
       const { target } = event;
-      const key = "key" in event ? `[${event.key}]` : "";
+      const key = "key" in event ? `[${String(event.key)}]` : "";
       log.push(`${type}:${target.id || target.kind}${hasState ? stateOf(target) : key}`);
     });
   }

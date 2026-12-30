@@ -40,8 +40,9 @@ export const FLAG: IAttributeType<boolean> = {
 
 /** What has "true" and "false", or other choices. */
 export const flag = <T extends string>(...choices: readonly T[]): IAttributeType<boolean | T> => ({
-  expected: listOf([true, false, ...choices]),
-  accepts: (value) => typeof value === "boolean" || choices.includes(value as T),
+  expected: listOf([true, false, ...choices, undefined]),
+  accepts: (value) =>
+    value === undefined || typeof value === "boolean" || choices.includes(value as T),
   read: (text) => findIn(["true"], text) !== undefined || (findIn(choices, text) ?? false),
 });
 
@@ -71,8 +72,16 @@ export const optionalFlag = <T extends string>(
   };
 };
 
+/** Letters that are not the same in upper case. */
+export const exactChoice = <T extends string>(
+  ...choices: readonly T[]
+): IAttributeType<T | undefined> => ({
+  ...choice(...choices),
+  read: (text) => choices.find((one) => one === text),
+});
+
 export const TEXT: IAttributeType<string> = {
-  expected: "a string",
-  accepts: (value) => typeof value === "string",
+  expected: "a string or undefined",
+  accepts: (value) => value === undefined || typeof value === "string",
   read: (text) => text ?? "",
 };

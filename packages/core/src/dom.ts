@@ -3,12 +3,18 @@
 
 /** Where events are listened to. */
 export interface IDomEventTarget {
-  addEventListener(type: string, listener: (event: IDomEvent) => void): void;
-  removeEventListener(type: string, listener: (event: IDomEvent) => void): void;
+  /** With `isCapture`, it also gets the events of what is inside that don't go to the parents. */
+  addEventListener(type: string, listener: (event: IDomEvent) => void, isCapture?: boolean): void;
+  removeEventListener(
+    type: string,
+    listener: (event: IDomEvent) => void,
+    isCapture?: boolean,
+  ): void;
 }
 
 /** What every event has, and what only some have. */
 export interface IDomEvent {
+  readonly type: string;
   readonly target: unknown;
   preventDefault(): void;
   stopPropagation(): void;
@@ -26,18 +32,37 @@ export interface IDomEvent {
   getModifierState?(key: string): boolean;
 }
 
+/** The styles of an element itself. */
+export interface IDomStyle {
+  /** All of them. */
+  cssText: string;
+  setProperty(name: string, value: string, priority?: string): void;
+  removeProperty(name: string): void;
+}
+
+/** What an element can contain. */
+export type DomContent = IDomElement | string;
+
 export interface IDomElement extends IDomEventTarget {
   readonly localName: string;
   readonly namespaceURI: string | null;
   readonly parentElement: IDomElement | null;
   /** Whether it is on a page. */
   readonly isConnected: boolean;
-  textContent: string | null;
+  readonly textContent: string | null;
+  readonly style: IDomStyle;
+  /** The elements that are directly inside. */
+  readonly children: ArrayLike<IDomElement>;
+  getAttributeNames(): Iterable<string>;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
   getElementsByTagName(name: string): ArrayLike<IDomElement>;
-  append(child: IDomElement): void;
+  append(...content: readonly DomContent[]): void;
+  prepend(...content: readonly DomContent[]): void;
+  before(...content: readonly DomContent[]): void;
+  after(...content: readonly DomContent[]): void;
+  replaceChildren(...content: readonly DomContent[]): void;
   replaceWith(other: IDomElement): void;
   /** A new element with the same attributes, and nothing inside. */
   cloneNode(): IDomElement;

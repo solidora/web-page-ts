@@ -1,5 +1,4 @@
 import type { IAttributeType } from "./attribute-type.ts";
-import type { IDomElement } from "./dom.ts";
 import type { ILimits, InputLimit } from "./input-types.ts";
 import { ANY_NUMBER, numberOf } from "./number-types.ts";
 
@@ -75,9 +74,9 @@ const LIMITS: Readonly<Partial<Record<string, IAttributeType<InputLimit | undefi
   range: ANY_NUMBER,
 };
 
-/** What "min" and "max" are for this input: it depends on its type. */
-export const limitOf = (dom: IDomElement): IAttributeType<InputLimit | undefined> =>
-  LIMITS[dom.getAttribute("type")?.toLowerCase() ?? ""] ?? ANY_LIMIT;
+/** What "min" and "max" are for an input of this type. */
+export const limitOf = (type: string | null): IAttributeType<InputLimit | undefined> =>
+  LIMITS[type?.toLowerCase() ?? ""] ?? ANY_LIMIT;
 
 const isStep = (value: unknown): boolean => Number.isFinite(value) && (value as number) > 0;
 

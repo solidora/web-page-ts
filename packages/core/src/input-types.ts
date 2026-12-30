@@ -57,3 +57,8 @@ export interface ILimits {
 export type InputLimit<TType extends InputType = InputType> = TType extends keyof ILimits
   ? ILimits[TType]
   : ILimits[keyof ILimits];
+
+/** The value of an input: a text, but for the type "number". */
+export type InputValue<TType extends InputType = InputType> = TType extends "number"
+  ? number | undefined
+  : string;

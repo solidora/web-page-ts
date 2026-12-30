@@ -1,23 +1,26 @@
-import { createInitialElements, type IInitialElements, readElements } from "./initial-elements.ts";
+import type { InitialBody } from "./content-types.ts";
 import { createMemoryStage, MemoryDocument } from "./memory-document.ts";
-import { MemoryUser } from "./memory-user.ts";
-import { WebPage } from "./page.ts";
-import type { IManualWebPageProvider } from "./user-types.ts";
+import { MemoryActor } from "./memory-actor.ts";
+import { type NewContent, readInitialBody } from "./new-elements.ts";
+import { createPage } from "./page.ts";
+import type { IManualWebPageProvider } from "./actor-types.ts";
 import { configureWith, describe } from "./validation.ts";
 
-/** Which keyboard the user has: on `"mac"`, `ControlOrMeta` is Command, and Control on `"pc"`. */
+/** Which keyboard the actor has: on `"mac"`, `ControlOrMeta` is Command, and Control on `"pc"`. */
 export type Keyboard = "pc" | "mac";
 
 /** What a manual page is at first. For each method, the last call wins. */
 export interface IManualWebPageOptions {
   /**
    * What the body contains at first, which the code can change afterwards, e.g.
-   * `withInitialBody((body) => body.withElement("button", { id: "save" }))`. Default: nothing.
-   * @throws {TypeError} If `configure` is not a function returning what it was given.
+   * `withInitialBody([{ kind: "button", attributes: { id: "save" } }])`, or with a function,
+   * `withInitialBody((body) => body.with("button", { id: "save" }))`. Default: nothing. The listeners
+   * of these elements are there too: the pages that a builder creates share their functions.
+   * @throws {TypeError} If any of it is wrong, or two elements have the same id.
    */
-  withInitialBody(configure: (body: IInitialElements) => IInitialElements): IManualWebPageOptions;
+  withInitialBody(initial: InitialBody): IManualWebPageOptions;
   /**
-   * The keyboard of the user, whatever the computer that runs the test. Default: `"pc"`.
+   * The keyboard of the actor, whatever the computer that runs the test. Default: `"pc"`.
    * @throws {TypeError} If `keyboard` is not one.
    */
   withKeyboard(keyboard: Keyboard): IManualWebPageOptions;
@@ -27,7 +30,7 @@ export interface IManualWebPageOptions {
 export interface IManualWebPageProviderBuilder {
   /**
    * Builds the provider of a new page, which shares nothing with the others.
-   * @throws {TypeError} If two elements have the same id, or a "select" has no option for its value.
+   * @throws {TypeError} If a "select" of the initial body has no option for its value.
    */
   create(): IManualWebPageProvider;
 }
@@ -35,7 +38,7 @@ export interface IManualWebPageProviderBuilder {
 /** Starts building a deterministic provider: pick the mode first. */
 export interface IDeterministicWebPageProviderBuilder {
   /**
-   * A page in memory, whose user is the test: `page.user` and the `user` of each element.
+   * A page in memory, whose actor is the test: `page.actor` and the `actor` of each element.
    * `configure` declares what it is at first, and it is empty otherwise.
    * @throws {TypeError} If `configure` is not a function returning the options it was given.
    */
@@ -45,12 +48,11 @@ export interface IDeterministicWebPageProviderBuilder {
 }
 
 class ManualOptions implements IManualWebPageOptions {
-  elements: ReturnType<typeof readElements> = [];
+  initialBody: NewContent | undefined;
   keyboard: Keyboard = "pc";
 
-  withInitialBody(configure: unknown): this {
-    const example = '(body) => body.withElement("button", { id: "save" })';
-    this.elements = readElements("withInitialBody()", configure, example);
+  withInitialBody(initial: unknown): this {
+    this.initialBody = readInitialBody(initial);
     return this;
   }
 
@@ -63,17 +65,17 @@ class ManualOptions implements IManualWebPageOptions {
   }
 }
 
-function createManualPage({ elements, keyboard }: ManualOptions): IManualWebPageProvider {
+function createManualPage({ initialBody, keyboard }: ManualOptions): IManualWebPageProvider {
   const document = new MemoryDocument();
-  createInitialElements(document, document.body, elements);
   const isMac = keyboard === "mac";
-  const user = new MemoryUser(document, isMac);
-  const page = new WebPage(document, {
+  const actor = new MemoryActor(document, isMac);
+  const page = createPage(document, {
     isMac,
     stage: createMemoryStage(document),
-    complete: (element, dom) => Object.defineProperty(element, "user", { value: user.of(dom) }),
+    initialBody,
+    complete: (element, dom) => Object.defineProperty(element, "actor", { value: actor.of(dom) }),
   });
-  Object.defineProperty(page, "user", { value: user.ofPage });
+  Object.defineProperty(page, "actor", { value: actor.ofPage });
   return page as unknown as IManualWebPageProvider;
 }
 
@@ -85,14 +87,14 @@ export function createDeterministicWebPageProvider(): IDeterministicWebPageProvi
   return {
     asManual(configure = (manual) => manual) {
       const example = '(manual) => manual.withKeyboard("mac")';
-      const { elements, keyboard } = configureWith(
+      const { initialBody, keyboard } = configureWith(
         "asManual()",
         configure,
         new ManualOptions(),
         example,
       );
       // A copy: these options may still change.
-      const options = Object.assign(new ManualOptions(), { elements, keyboard });
+      const options = Object.assign(new ManualOptions(), { initialBody, keyboard });
       return { create: () => createManualPage(options) };
     },
   };

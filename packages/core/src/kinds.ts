@@ -231,7 +231,7 @@ export const tagNameOf = (kind: string): string =>
   kind === "checkbox" || kind === "radio" ? "input" : kind;
 
 /** What an input of this "type" attribute is. */
-export function inputKindOf(type: string | null): "checkbox" | "input" | "radio" {
+function inputKindOf(type: string | null): "checkbox" | "input" | "radio" {
   const lowerCased = type?.toLowerCase();
   return lowerCased === "checkbox" || lowerCased === "radio" ? lowerCased : "input";
 }

@@ -1,36 +1,40 @@
-import { defineAttributes } from "./attributes.ts";
-import { createClassList } from "./class-list.ts";
+import { createAria, defineAttributes } from "./attributes.ts";
+import type { IAriaAttributes } from "./aria-types.ts";
+import { createClasses } from "./classes.ts";
 import type { IDomCheckableElement, IDomElement, IDomValueElement } from "./dom.ts";
-import { ElementEventReceiver, type IEventContext } from "./event-receiver.ts";
-import { readAttribute, writeAttribute } from "./held-attributes.ts";
-import { inputKindOf } from "./kinds.ts";
-import type { ElementSelector, SelectedKind } from "./selector-types.ts";
+import { defineListening, type IEventContext, listen } from "./events.ts";
+import type { IClasses, ICustomAttributes, IStyle } from "./facet-types.ts";
+import { createCustomAttributes, createStyle } from "./named-values.ts";
+import { ANY_NUMBER } from "./number-types.ts";
+import type { Placing } from "./placing.ts";
 import type {
   AnyElement,
   ElementKind,
-  IClassList,
   IElementFilter,
+  IInsideFilter,
   IPreparedSwap,
-  SelectableElements,
   WebPageElements,
 } from "./types.ts";
-import { assertName, assertString } from "./validation.ts";
+import { assertObject, assertString, describe } from "./validation.ts";
 
 /** What an element needs from its page. */
 export interface IElementContext extends IEventContext {
+  readonly placing: Placing;
   /** Every element that `selector` finds in `root`. With a `filter`, it is a kind. */
   readonly elementsIn: (
     root: IDomElement,
     selector: string,
     filter: IElementFilter | undefined,
   ) => readonly AnyElement[];
+  /** Our elements among what `parent` directly contains. */
+  readonly elementsOf: (parent: IDomElement) => readonly AnyElement[];
+  /** Whether `selector` finds `dom`. */
+  readonly matches: (dom: IDomElement, selector: string) => boolean;
   /** `from` or its nearest parent of this kind. */
   readonly closestTo: <K extends ElementKind>(
     from: IDomElement,
     kind: K,
   ) => WebPageElements[K] | undefined;
-  /** Adds `children` to `parent`, if the page allows it. */
-  readonly append: (parent: IDomElement, children: readonly unknown[]) => void;
   /** Takes `dom` off the page, if the page allows it. */
   readonly remove: (dom: IDomElement) => void;
   /** Prepares a new version of `dom`, which is of this kind. */
@@ -43,19 +47,6 @@ export interface IElementContext extends IEventContext {
   readonly finishSwap: (dom: IDomElement) => void;
 }
 
-/** @throws {TypeError} If this attribute would make another kind of an input. */
-function assertKeepsKind(
-  kind: ElementKind,
-  dom: IDomElement,
-  name: string,
-  value: string | null,
-): void {
-  if (dom.localName !== "input" || name.toLowerCase() !== "type") return;
-  if (inputKindOf(value) !== kind) {
-    throw new TypeError(`The type of this ${kind} can't change: create another element`);
-  }
-}
-
 const readValue = (dom: IDomValueElement): string => dom.value;
 
 function writeValue(dom: IDomValueElement, value: string): void {
@@ -63,48 +54,99 @@ function writeValue(dom: IDomValueElement, value: string): void {
   dom.value = value;
 }
 
-/** An element of any kind, on the DOM's. */
-class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEventReceiver {
-  readonly kind: ElementKind;
-  readonly classList: IClassList;
-  readonly dom: TDom;
+function writeNumber(dom: IDomValueElement, value: string | number | undefined): void {
+  if (!ANY_NUMBER.accepts(value)) {
+    throw new TypeError(`The value must be ${ANY_NUMBER.expected}, not ${describe(value)}`);
+  }
+  dom.value = String(value ?? "");
+}
+
+/** What an element contains. */
+class Content {
+  readonly #dom: IDomElement;
   readonly #context: IElementContext;
 
+  constructor(dom: IDomElement, context: IElementContext) {
+    this.#dom = dom;
+    this.#context = context;
+  }
+
+  get text(): string {
+    return this.#dom.textContent as string;
+  }
+
+  set text(text: string) {
+    assertString("The text", text);
+    this.replaceWith(text === "" ? [] : [text]);
+  }
+
+  add(...args: readonly unknown[]): AnyElement | undefined {
+    return this.addAt("end", ...args);
+  }
+
+  addAt(place: unknown, ...args: readonly unknown[]): AnyElement | undefined {
+    return this.#context.placing.addAt(this.#dom, place, args);
+  }
+
+  addText(text: string): void {
+    this.#context.placing.addText(this.#dom, text);
+  }
+
+  replaceWith(content: unknown): void {
+    this.#context.placing.replace(this.#dom, content);
+  }
+
+  clear(): void {
+    this.replaceWith([]);
+  }
+
+  getAll(): readonly AnyElement[] {
+    return this.#context.elementsOf(this.#dom);
+  }
+}
+
+/** @throws {TypeError} If `level` is not one. */
+function assertLevel(level: unknown): void {
+  if (level !== "children" && level !== "descendants") {
+    throw new TypeError(`The level must be "children" or "descendants", not ${describe(level)}`);
+  }
+}
+
+/** An element of any kind, on the DOM's. */
+class WebPageElement<TDom extends IDomElement = IDomElement> {
+  readonly kind: ElementKind;
+  /** Made at once: test runners tell elements apart by it. */
+  readonly classes: IClasses;
+  readonly dom: TDom;
+  readonly #context: IElementContext;
+  #content: Content | undefined;
+  #style: IStyle | undefined;
+  #attributes: ICustomAttributes | undefined;
+  #aria: IAriaAttributes | undefined;
+
   constructor(kind: ElementKind, dom: TDom, context: IElementContext) {
-    super(dom, context);
     this.kind = kind;
-    this.classList = createClassList(dom);
+    this.classes = createClasses(dom);
     this.dom = dom;
     this.#context = context;
-    // Test runners print elements: these two would show the whole page.
+    // Test runners print elements: this one would show the whole page.
     Object.defineProperty(this, "dom", { enumerable: false });
   }
 
-  get textContent(): string {
-    return this.dom.textContent as string;
+  get content(): Content {
+    return (this.#content ??= new Content(this.dom, this.#context));
   }
 
-  set textContent(text: string) {
-    assertString("The text", text);
-    this.dom.textContent = text;
+  get style(): IStyle {
+    return (this.#style ??= createStyle(this.dom));
   }
 
-  getAttribute(name: string): string | undefined {
-    assertName("The name of an attribute", name);
-    return readAttribute(this.dom, name) ?? undefined;
+  get attributes(): ICustomAttributes {
+    return (this.#attributes ??= createCustomAttributes(this.dom));
   }
 
-  setAttribute(name: string, value: string): void {
-    assertName("The name of an attribute", name);
-    assertString("The value of an attribute", value);
-    assertKeepsKind(this.kind, this.dom, name, value);
-    writeAttribute(this.dom, name, value);
-  }
-
-  removeAttribute(name: string): void {
-    assertName("The name of an attribute", name);
-    assertKeepsKind(this.kind, this.dom, name, null);
-    writeAttribute(this.dom, name, null);
+  get aria(): IAriaAttributes {
+    return (this.#aria ??= createAria(this.dom));
   }
 
   focus(): void {
@@ -112,35 +154,45 @@ class WebPageElement<TDom extends IDomElement = IDomElement> extends ElementEven
     this.dom.focus();
   }
 
-  blur(): void {
+  unfocus(): void {
     this.dom.blur();
-  }
-
-  append(...children: readonly unknown[]): void {
-    this.#context.append(this.dom, children);
   }
 
   remove(): void {
     this.#context.remove(this.dom);
   }
 
+  addSiblingAt(place: unknown, ...args: readonly unknown[]): AnyElement | undefined {
+    return this.#context.placing.addSiblingAt(this.dom, place, args);
+  }
+
   prepareSwap(prepare: (next: never) => unknown): Promise<IPreparedSwap<AnyElement>> {
     return this.#context.prepareSwap(this.dom, this.kind, prepare);
   }
 
-  closest<K extends ElementKind>(kind: K): WebPageElements[K] | undefined {
+  matches(selector: string): boolean {
+    return this.#context.matches(this.dom, selector);
+  }
+
+  closest(kind: ElementKind): AnyElement | undefined {
     return this.#context.closestTo(this.dom, kind);
   }
 
-  getElements<K extends ElementKind>(
-    kind: K,
-    filter?: IElementFilter,
-  ): readonly WebPageElements[K][];
-  getElements<S extends string>(
-    selector: ElementSelector<S>,
-  ): readonly SelectableElements[SelectedKind<S>][];
-  getElements(selector: string, filter?: IElementFilter): readonly AnyElement[] {
-    return this.#context.elementsIn(this.dom, selector, filter);
+  getAll(selector: string, options: IInsideFilter = {}): readonly AnyElement[] {
+    assertObject("The filter", options);
+    const { level = "descendants", ...filter } = options;
+    assertLevel(level);
+    const isFiltered = Object.keys(filter).length > 0;
+    const all = this.#context.elementsIn(this.dom, selector, isFiltered ? filter : undefined);
+    if (level === "descendants") return all;
+    const children = new Set(this.#context.elementsOf(this.dom));
+    return all.filter((element) => children.has(element));
+  }
+
+  static {
+    defineListening(this.prototype, (element, method, args) =>
+      listen(element.dom, element.#context, method, args),
+    );
   }
 }
 
@@ -151,6 +203,22 @@ class ValueElement extends WebPageElement<IDomValueElement> {
 
   set value(value: string) {
     writeValue(this.dom, value);
+  }
+}
+
+class InputElement extends WebPageElement<IDomValueElement> {
+  get #isNumber(): boolean {
+    return this.dom.getAttribute("type")?.toLowerCase() === "number";
+  }
+
+  get value(): string | number | undefined {
+    const { value } = this.dom;
+    return this.#isNumber ? ANY_NUMBER.read(value) : value;
+  }
+
+  set value(value: string | number | undefined) {
+    if (this.#isNumber) writeNumber(this.dom, value);
+    else writeValue(this.dom, value as string);
   }
 }
 
@@ -191,7 +259,7 @@ type ElementClass = new (kind: ElementKind, dom: never, context: IElementContext
 /** The classes of the kinds that have more than attributes. */
 const BASES: Readonly<Partial<Record<ElementKind, ElementClass>>> = {
   checkbox: CheckboxElement,
-  input: ValueElement,
+  input: InputElement,
   option: OptionElement,
   radio: RadioElement,
   select: ValueElement,

@@ -1,9 +1,12 @@
-import { ancestryOf } from "./ancestry.ts";
-import type { IDomDocument, IDomElement, IDomEvent } from "./dom.ts";
+import { ancestryOf, isElement } from "./ancestry.ts";
+import type { IDomDocument, IDomElement } from "./dom.ts";
 import { createElement, type IElementContext } from "./element.ts";
-import { EventReceiver } from "./event-receiver.ts";
-import { moveAttributes, releaseAttributes } from "./held-attributes.ts";
+import { defineListening, listen, noteOpen } from "./events.ts";
+import { releaseAttributes } from "./held-attributes.ts";
 import { kindOf, tagNameOf } from "./kinds.ts";
+import { origins } from "./origins.ts";
+import type { NewContent } from "./new-elements.ts";
+import { Placing } from "./placing.ts";
 import {
   assertKind,
   isSelected,
@@ -17,10 +20,7 @@ import type {
   AnyElement,
   ElementKind,
   IElement,
-  IElementCreator,
   IElementFilter,
-  IElementGetter,
-  IElementsGetter,
   IPreparedSwap,
   IWebPageProvider,
   WebPageElements,
@@ -34,20 +34,17 @@ export interface IPageSettings {
   /** Adds what only the elements of a mode have. */
   readonly complete?: (element: AnyElement, dom: IDomElement) => void;
   readonly stage: ISwapStage;
+  /** What the body contains at first, instead of what is there. */
+  readonly initialBody: NewContent | undefined;
 }
 
-/** The DOM's element of each of ours, and its document. */
-const origins = new WeakMap<
-  object,
-  { readonly dom: IDomElement; readonly document: IDomDocument }
->();
-
 function readKindAndId(kind: unknown, by: unknown): ReturnType<typeof readIdSelector> {
-  assertKind(kind);
+  const [read, type] = readNewKind(kind);
   assertObject("What to find", by);
   const { id } = by as { readonly id?: unknown };
   assertName("The id", id);
-  return [kind, undefined, id];
+  // For a checkbox and a radio button, the kind says it all.
+  return [read, tagNameOf(read) === read ? type : undefined, id];
 }
 
 /** @throws {Error} If `dom` isn't of this kind. */
@@ -61,22 +58,28 @@ function assertHasKind(dom: IDomElement, kind: ElementKind, id: string): void {
   throw new Error(`The element ${describe(id)} ${actual}`);
 }
 
-/** @throws {Error} If `dom` isn't of this type, when there is one. */
+/** @throws {Error} If `dom` is an input of numbers. */
+function assertIsNotNumber(dom: IDomElement, actual: string | undefined, id: string): void {
+  if (dom.localName !== "input" || actual !== "number") return;
+  throw new Error(
+    `The element ${describe(id)} is an input of the type "number": say it, with input[type='number']`,
+  );
+}
+
+/** @throws {Error} If `dom` isn't of this type. The type "number" has to be said, as others don't. */
 function assertHasType(dom: IDomElement, type: string | undefined, id: string): void {
-  const actual = dom.getAttribute("type") ?? undefined;
-  if (type === undefined || actual === type) return;
+  const actual = dom.getAttribute("type")?.toLowerCase();
+  if (type === undefined) return assertIsNotNumber(dom, actual, id);
+  if (actual === type) return;
   throw new Error(
     `The element ${describe(id)} is an input of the type ${describe(actual)}, not ${describe(type)}`,
   );
 }
 
-const isElement = (node: unknown): node is IDomElement =>
-  typeof (node as Partial<IDomElement> | null)?.localName === "string";
-
-function assertIsNotIn(child: IDomElement, parent: IDomElement): void {
-  for (const dom of ancestryOf(parent)) {
-    if (dom === child) throw new TypeError("An element can't contain itself");
-  }
+/** @throws {Error} If the browser hasn't read it yet. */
+function bodyOf({ body }: IDomDocument): IDomElement {
+  if (body !== null) return body;
+  throw new Error("The page has no body yet: load this code as a module, or after the body");
 }
 
 /** Our elements for those of a document: the same one each time. */
@@ -85,6 +88,7 @@ class Elements implements IElementContext {
   readonly #document: IDomDocument;
   readonly #complete: IPageSettings["complete"];
   readonly #stage: ISwapStage;
+  readonly placing: Placing;
   readonly #known = new WeakMap<IDomElement, AnyElement>();
 
   constructor(document: IDomDocument, { isMac, complete, stage }: IPageSettings) {
@@ -92,6 +96,12 @@ class Elements implements IElementContext {
     this.#stage = stage;
     this.isMac = isMac;
     this.#complete = complete;
+    this.placing = new Placing({
+      document,
+      stage,
+      of: (dom) => this.of(kindOf(dom) as ElementKind, dom),
+      childrenIn: (parent) => this.childrenIn(parent),
+    });
   }
 
   of<K extends ElementKind>(kind: K, dom: IDomElement): WebPageElements[K] {
@@ -107,16 +117,17 @@ class Elements implements IElementContext {
   }
 
   body(): IElement<"body"> {
-    const { body } = this.#document;
-    if (body === null) {
-      throw new Error("The page has no body yet: load this code as a module, or after the body");
-    }
-    return this.of("body", body);
+    return this.of("body", bodyOf(this.#document));
   }
 
-  readonly targetOf = (event: IDomEvent): AnyElement => {
-    if (isElement(event.target)) {
-      for (const dom of ancestryOf(event.target)) {
+  /** Replaces all that the body contains. */
+  fillBody(content: NewContent): void {
+    this.placing.fill(bodyOf(this.#document), content);
+  }
+
+  readonly nearestTo = (node: unknown): AnyElement => {
+    if (isElement(node)) {
+      for (const dom of ancestryOf(node)) {
         const kind = kindOf(dom);
         if (kind !== undefined) return this.of(kind, dom);
       }
@@ -141,6 +152,20 @@ class Elements implements IElementContext {
       .map((dom) => this.of(kindOf(dom) as ElementKind, dom));
   };
 
+  /** What `parent` directly contains, but for a version that waits. */
+  readonly childrenIn = (parent: IDomElement): readonly IDomElement[] =>
+    Array.from(parent.children).filter(this.#isWantedIn(parent));
+
+  /** Our elements among what `parent` directly contains. */
+  readonly elementsOf = (parent: IDomElement): readonly AnyElement[] =>
+    this.childrenIn(parent).flatMap((dom) => {
+      const kind = kindOf(dom);
+      return kind === undefined ? [] : this.of(kind, dom);
+    });
+
+  readonly matches = (dom: IDomElement, selector: string): boolean =>
+    readSelectors(selector).some((parts) => isSelected(dom, parts));
+
   /** What the code of `root` can find: a version that waits only finds its own elements. */
   #isWantedIn(root: unknown): (dom: IDomElement) => boolean {
     const { isConcealed } = this.#stage;
@@ -157,29 +182,8 @@ class Elements implements IElementContext {
     return undefined;
   };
 
-  readonly append = (parent: IDomElement, children: readonly unknown[]): void => {
-    // Every child is checked before the first one moves.
-    for (const dom of children.map((child) => this.#readChild(parent, child))) {
-      this.#stage.settle(dom);
-      moveAttributes(dom, parent);
-      parent.append(dom);
-    }
-  };
-
-  #readChild(parent: IDomElement, child: unknown): IDomElement {
-    const origin = origins.get(child as object);
-    if (origin?.document !== this.#document) {
-      throw new TypeError(
-        "append() takes elements of this page, from createElement() for new ones",
-      );
-    }
-    this.#assertIsNotBody(origin.dom);
-    assertIsNotIn(origin.dom, parent);
-    return origin.dom;
-  }
-
   readonly remove = (dom: IDomElement): void => {
-    this.#assertIsNotBody(dom);
+    this.placing.assertIsNotBody(dom);
     this.#stage.settle(dom);
     dom.remove();
     releaseAttributes(dom);
@@ -192,11 +196,12 @@ class Elements implements IElementContext {
     kind: ElementKind,
     prepare: (next: never) => unknown,
   ): Promise<IPreparedSwap<AnyElement>> => {
-    this.#assertIsNotBody(dom);
+    this.placing.assertIsNotBody(dom);
     assertFunction("What prepares the new version", prepare);
     // The copy must have none of the styles of a swap that has just been done.
     this.#stage.finish(dom);
     const nextDom = dom.cloneNode();
+    noteOpen(nextDom);
     const next = this.of(kind, nextDom);
     await prepare(next as never);
     if (!dom.isConnected || this.#stage.isConcealed(dom)) {
@@ -204,29 +209,24 @@ class Elements implements IElementContext {
     }
     return new PreparedSwap(dom, next, await this.#stage.stage(dom, nextDom));
   };
-
-  #assertIsNotBody(dom: IDomElement): void {
-    if (dom === this.#document.body) throw new TypeError("The body can't be moved or removed");
-  }
 }
 
 /** The page of a document. */
-export class WebPage extends EventReceiver implements IWebPageProvider {
+class WebPage {
   readonly #document: IDomDocument;
   readonly #elements: Elements;
 
   constructor(document: IDomDocument, settings: IPageSettings) {
-    const elements = new Elements(document, settings);
-    super(document, elements);
     this.#document = document;
-    this.#elements = elements;
+    this.#elements = new Elements(document, settings);
+    if (settings.initialBody !== undefined) this.#elements.fillBody(settings.initialBody);
   }
 
-  get body(): IElement<"body"> {
+  get body(): AnyElement {
     return this.#elements.body();
   }
 
-  readonly getElement = ((selector: string, by?: unknown): AnyElement => {
+  readonly get = (selector: string, by?: unknown): AnyElement => {
     const [kind, type, id] =
       by === undefined ? readIdSelector(selector) : readKindAndId(selector, by);
     const dom = this.#document.getElementById(id);
@@ -234,16 +234,21 @@ export class WebPage extends EventReceiver implements IWebPageProvider {
     assertHasKind(dom, kind, id);
     assertHasType(dom, type, id);
     return this.#elements.of(kind, dom);
-  }) as IElementGetter["getElement"];
+  };
 
-  readonly getElements = ((selector: string, filter?: IElementFilter): readonly AnyElement[] =>
-    this.#elements.elementsIn(this.#document, selector, filter)) as IElementsGetter["getElements"];
+  readonly getAll = (selector: string, filter?: IElementFilter): readonly AnyElement[] =>
+    this.#elements.elementsIn(this.#document, selector, filter);
 
-  readonly createElement = ((newKind: unknown): AnyElement => {
-    const [kind, type] = readNewKind(newKind);
-    if (kind === "body") throw new TypeError("A page has only one body");
-    const dom = this.#document.createElement(tagNameOf(kind));
-    if (type !== undefined) dom.setAttribute("type", type);
-    return this.#elements.of(kind, dom);
-  }) as IElementCreator["createElement"];
+  readonly create = (...args: readonly unknown[]): AnyElement =>
+    this.#elements.placing.create(args);
+
+  static {
+    defineListening(this.prototype, (page, method, args) =>
+      listen(page.#document, page.#elements, method, args),
+    );
+  }
 }
+
+/** The page of a document, whose elements the types say. */
+export const createPage = (document: IDomDocument, settings: IPageSettings): IWebPageProvider =>
+  new WebPage(document, settings) as unknown as IWebPageProvider;

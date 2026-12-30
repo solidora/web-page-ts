@@ -46,6 +46,8 @@ for (const [entry, file] of Object.entries(exports)) {
   // symbol both export into a reference without its own JSDoc.
   const output = execFileSync("deno", ["doc", "--json", file], {
     encoding: "utf8",
+    // The default of 1 MB is too small for the types of a whole page.
+    maxBuffer: Number.POSITIVE_INFINITY,
     stdio: ["ignore", "pipe", "pipe"],
   });
   const { nodes } = JSON.parse(output) as { nodes: Record<string, DenoDocModule> };

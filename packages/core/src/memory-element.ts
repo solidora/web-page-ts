@@ -1,6 +1,7 @@
-import type { IDomCheckableElement } from "./dom.ts";
+import type { DomContent, IDomCheckableElement, IDomStyle } from "./dom.ts";
 import { HTML_NAMESPACE, kindOf } from "./kinds.ts";
 import { MemoryEventTarget } from "./memory-events.ts";
+import { readStyles, writeStyles } from "./styles.ts";
 import type { ElementKind } from "./types.ts";
 
 /** What the user acts on: it can have the focus, be disabled and have a label. */
@@ -67,17 +68,50 @@ function isInDisabledGroup(element: MemoryElement): boolean {
 }
 
 /** What an element needs of the document that created it. */
-interface IOwnerDocument {
+export interface IOwnerDocument {
   readonly body: MemoryElement;
   readonly focused: MemoryElement | undefined;
   createElement(name: string): MemoryElement;
   moveFocus(element: MemoryElement | undefined): void;
+  /** Takes the focus away from what `element` contains, as it leaves its place. */
+  dropFocus(element: MemoryElement): void;
+  /** Sends an event that stays on `element`. */
+  sendOwn(element: MemoryElement, type: string): void;
+}
+
+/** The styles of an element, kept in its attribute. */
+class MemoryStyle implements IDomStyle {
+  readonly #element: MemoryElement;
+
+  constructor(element: MemoryElement) {
+    this.#element = element;
+  }
+
+  get cssText(): string {
+    return this.#element.getAttribute("style") ?? "";
+  }
+
+  set cssText(text: string) {
+    this.#element.setAttribute("style", writeStyles(readStyles(text)));
+  }
+
+  setProperty(name: string, value: string, priority = ""): void {
+    const important = priority === "" ? "" : ` !${priority}`;
+    const styles = new Map(readStyles(this.cssText));
+    this.cssText = writeStyles(styles.set(name, `${value}${important}`));
+  }
+
+  removeProperty(name: string): void {
+    const styles = new Map(readStyles(this.cssText));
+    if (styles.delete(name)) this.cssText = writeStyles(styles);
+  }
 }
 
 /** An element of the page in memory: what the DOM's does, for the part that ours needs. */
 export class MemoryElement extends MemoryEventTarget implements IDomCheckableElement {
   readonly localName: string;
   readonly namespaceURI: string = HTML_NAMESPACE;
+  readonly style: IDomStyle = new MemoryStyle(this);
   readonly #document: IOwnerDocument;
   readonly #attributes = new Map<string, string>();
   #parent: MemoryElement | null = null;
@@ -124,23 +158,58 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
     return this.ancestry.includes(this.#document.body);
   }
 
-  get #children(): readonly MemoryElement[] {
+  get children(): readonly MemoryElement[] {
     return this.#content.filter((item): item is MemoryElement => typeof item !== "string");
   }
 
   /** Everything it contains, in page order. */
   get descendants(): readonly MemoryElement[] {
-    return this.#children.flatMap((child) => [child, ...child.descendants]);
+    return this.children.flatMap((child) => [child, ...child.descendants]);
   }
 
   getElementsByTagName(name: string): readonly MemoryElement[] {
     return this.descendants.filter(({ localName }) => name === "*" || localName === name);
   }
 
-  append(child: MemoryElement): void {
-    child.remove();
-    this.#content = [...this.#content, child];
-    child.#join(this);
+  append(...content: readonly DomContent[]): void {
+    this.#insert(this.#content.length, content);
+  }
+
+  prepend(...content: readonly DomContent[]): void {
+    this.#insert(0, content);
+  }
+
+  before(...content: readonly DomContent[]): void {
+    const parent = this.#parent!;
+    parent.#insert(parent.#content.indexOf(this), content);
+  }
+
+  after(...content: readonly DomContent[]): void {
+    const parent = this.#parent!;
+    parent.#insert(parent.#content.indexOf(this) + 1, content);
+  }
+
+  replaceChildren(...content: readonly DomContent[]): void {
+    for (const child of this.children) child.remove();
+    this.#content = [];
+    this.append(...content);
+  }
+
+  /** Puts `content` before what is at `index`. What is already here moves. */
+  #insert(index: number, content: readonly DomContent[]): void {
+    // An element can be there twice: as in the DOM, the last place wins.
+    const added = content.filter(
+      (item, place) => typeof item === "string" || content.lastIndexOf(item) === place,
+    ) as readonly (string | MemoryElement)[];
+    const following = this.#content.slice(index);
+    const isKept = (item: string | MemoryElement): boolean =>
+      typeof item === "string" || !added.includes(item);
+    const before = this.#content.slice(0, index).filter(isKept);
+    const after = following.filter(isKept);
+    const elements = added.filter((item): item is MemoryElement => typeof item !== "string");
+    for (const element of elements) element.remove();
+    this.#content = [...before, ...added, ...after];
+    for (const element of elements) element.#join(this);
   }
 
   #join(parent: MemoryElement): void {
@@ -155,6 +224,7 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   remove(): void {
     const parent = this.#parent;
     if (parent === null) return;
+    this.#document.dropFocus(this);
     parent.#content = parent.#content.filter((item) => item !== this);
     this.#parent = null;
   }
@@ -183,12 +253,11 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
       .join("");
   }
 
-  set textContent(text: string) {
-    for (const child of this.#children) child.#parent = null;
-    this.#content = text === "" ? [] : [text];
-  }
-
   // ---------------------------------------------------------------- attributes
+
+  getAttributeNames(): Iterable<string> {
+    return this.#attributes.keys();
+  }
 
   getAttribute(name: string): string | null {
     return this.#attributes.get(name.toLowerCase()) ?? null;
@@ -197,7 +266,14 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   setAttribute(name: string, value: string): void {
     const lowerCased = name.toLowerCase();
     if (lowerCased === "multiple" || lowerCased === "disabled") this.#keepOption();
+    const wasThere = this.#attributes.has(lowerCased);
     this.#attributes.set(lowerCased, value);
+    if (!wasThere) this.#tellOpen(lowerCased);
+  }
+
+  /** Says that a "details" was opened or closed, once its attribute `name` came or went. */
+  #tellOpen(name: string): void {
+    if (name === "open" && this.localName === "details") this.#document.sendOwn(this, "toggle");
   }
 
   /** Keeps the option that the list of this element has now, whatever changes next. */
@@ -207,7 +283,8 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   }
 
   removeAttribute(name: string): void {
-    this.#attributes.delete(name.toLowerCase());
+    const lowerCased = name.toLowerCase();
+    if (this.#attributes.delete(lowerCased)) this.#tellOpen(lowerCased);
   }
 
   hasAttribute(name: string): boolean {
@@ -313,6 +390,19 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
 
   // ---------------------------------------------------------------- focus
 
+  /** The "details" that this element opens and closes: it is its first "summary". */
+  get opened(): MemoryElement | undefined {
+    const parent = this.#parent;
+    if (this.localName !== "summary" || parent?.localName !== "details") return undefined;
+    return parent.children.find(({ localName }) => localName === "summary") === this
+      ? parent
+      : undefined;
+  }
+
+  get isLink(): boolean {
+    return this.localName === "a" && this.hasAttribute("href");
+  }
+
   get isDisabled(): boolean {
     return this.hasAttribute("disabled") || isInDisabledGroup(this);
   }
@@ -320,7 +410,8 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   get isFocusable(): boolean {
     if (!this.isOnPage) return false;
     if (CONTROL_KINDS.has(this.kind)) return !this.isDisabled;
-    return this.hasAttribute("tabindex") || (this.localName === "a" && this.hasAttribute("href"));
+    if (this.opened !== undefined) return true;
+    return this.hasAttribute("tabindex") || this.isLink;
   }
 
   focus(): void {
