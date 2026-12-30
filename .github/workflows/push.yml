@@ -25,7 +25,6 @@ jobs:
     uses: solidora/_workflows/.github/workflows/ts-push.yml@main
     with:
       badge-prefix: web-page-ts
-      playground: false
       gist-id: ${{ vars.SOLIDORA_SHARED_GIST_ID }}
     secrets:
       gist-token: ${{ secrets.SOLIDORA_SHARED_GIST_TOKEN }}

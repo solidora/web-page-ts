@@ -1,5 +1,6 @@
 # @solidora/web-page
 
+[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz_small.svg)](https://stackblitz.com/github/solidora/web-page-ts/tree/main/playground)
 [![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/solidora/web-page-ts?utm_source=badge)
 
 ## Solid web pages. Own DOM. Better tests.
