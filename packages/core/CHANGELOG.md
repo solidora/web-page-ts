@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.2.0](https://github.com/solidora/web-page-ts/compare/web-page-v0.1.0...web-page-v0.2.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* `getElement()`, `getElements()` and `createElement()` are now `get()`, `getAll()` and `create()`. The types have new names too, e.g. `IPagePointerEvent` is `IPointerEvent`.
+* `append()` is now `content.add([...])`, and `textContent` is `content.text`. In tests, `withElement()` is `with()`, which takes the attributes by their names in HTML, and a text is `withText()`.
+* `classList` is now `classes`, its `contains()` is `has()`, and `classNames` is `classes` in a filter. `getAttribute()`, `setAttribute()` and `removeAttribute()` are replaced by the properties, by `aria` (`ariaExpanded` is `aria.expanded`, `role` is `aria.role`), and by `attributes` for the names with a dash.
+* `onInput()`, `onChange()`, `onFocus()` and `onBlur()` are now `onValueChanging()`, `onValueChanged()`, `onFocused()` and `onUnfocused()`. `blur()` is `unfocus()`.
+* in an event, `preventDefault()`, `stopPropagation()` and `repeat` are now `skipBrowserAction()`, `stop()` and `isRepeated`. `clientX` and `clientY` are `position.x` and `position.y`, and `ctrlKey` and the others are in `modifiers`, as `control`, `alt`, `shift` and `meta`. `button` is a name such as `"primary"`, and `buttonNumber` starts at 1.
+* the `value` of an input of the type "number" is now a number or `undefined`, and `get()` only finds this input with its type, as in `get("input#age[type='number']")`.
+* in tests, `user` is now `actor`, on the page and on the elements. Its methods take a `position`, `modifiers` and the name of a `button`, and what they return has `isBrowserActionSkipped` instead of `defaultPrevented`.
+* most names have changed.
+
+### Features
+
+* act on the page of a test with `actor` ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* add `addSiblingAt()`, `matches()`, and a `level` to `getAll()` for what is directly inside only ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* add `onPointerEnter()`, `onPointerLeave()` and `onOpenChanged()` ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* create elements with their attributes, content and events, in chained calls or from plain objects ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* describe the initial body in native mode too, with `withInitialBody()` ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* extend the page with addons ([#16](https://github.com/solidora/web-page-ts/issues/16)) ([4359f4b](https://github.com/solidora/web-page-ts/commit/4359f4ba856895ad086552ea6fdf7b20c69505a0))
+* find and create elements with shorter names ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* give the element, the position, the button and the modifiers of an event by their names ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* listen to the elements inside another one with a selector, even those that come later ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* read and change the classes, the styles and the attributes in the same way ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* read and write the value of an input of numbers as a number ([3515db1](https://github.com/solidora/web-page-ts/commit/3515db1fecad623e375f89df4fe65ac949439727))
+* simplify the API, and add elements and content in one go ([#13](https://github.com/solidora/web-page-ts/issues/13)) ([3baabd2](https://github.com/solidora/web-page-ts/commit/3baabd252f0d0c3099420b44e6392dcc2370ae06))
+
 ## 0.1.0 (2026-12-30)
 
 
