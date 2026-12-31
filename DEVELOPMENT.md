@@ -65,3 +65,13 @@ order. It was compared with real clicks and keys in Chrome 137 and Firefox 141: 
 `manual.test.ts` expects, check it there too.
 
 Neither entry point may use the DOM's types: the published ones must work without them.
+
+## The compat addon
+
+`packages/addon-compat` calls core in both modes: `document.ts` is the same `document` for both, on the one
+that core works on. What it gives depends on the mode: the browser's own elements and events in native
+mode, and in tests ours, with the DOM's names on core's page in memory (`element.ts`).
+`test/scenarios.ts` does the same things with the DOM itself, with the addon on a native page, and with the
+addon in memory. `contract.test.ts` compares what the three give, with jsdom in the place of a browser. They
+also gave the same in Chrome 137 and Firefox 141. A member that the addon doesn't have must throw
+(`gap.ts`), never give `undefined`: when you add one, add it to a scenario and to the README too.
