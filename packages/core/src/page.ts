@@ -31,7 +31,7 @@ export interface IPageSettings {
   /** Whether `ControlOrMeta` is Command. */
   readonly isMac: boolean;
   /** Adds what only the elements of a mode have. */
-  readonly complete?: (element: AnyElement, dom: IDomElement) => void;
+  readonly complete?: (element: AnyElement) => void;
   readonly stage: ISwapStage;
   /** What the body contains at first, instead of what is there. */
   readonly initialBody: NewContent | undefined;
@@ -108,7 +108,7 @@ class Elements implements IElementContext {
     // Other code than ours may have changed the type of an input since.
     if (element?.kind !== kind) {
       element = createElement(kind, dom, this);
-      this.#complete?.(element, dom);
+      this.#complete?.(element);
       this.#known.set(dom, element);
     }
     return element as WebPageElements[K];

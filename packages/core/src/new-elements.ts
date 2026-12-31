@@ -92,14 +92,15 @@ function readType([kind, known]: KindAndType, type: unknown): string | undefined
 /** The attributes of a new element: `undefined` leaves one out. */
 function readAttributes(
   kindAndType: KindAndType,
-  { type, ...others }: Readonly<Record<string, unknown>>,
+  attributes: Readonly<Record<string, unknown>>,
 ): ReadonlyMap<string, string> {
   const texts = new Map<string, string>();
   // The type comes first: what the others can be depends on it.
-  const typeText = readType(kindAndType, type);
+  const typeText = readType(kindAndType, attributes.type);
   if (typeText !== undefined) texts.set("type", typeText);
-  for (const [name, value] of Object.entries(others)) {
-    const text = readNewAttribute(kindAndType[0], typeText, name, value);
+  for (const name of Object.keys(attributes)) {
+    if (name === "type") continue;
+    const text = readNewAttribute(kindAndType[0], typeText, name, attributes[name]);
     if (text !== undefined) texts.set(name, text);
   }
   return texts;
@@ -174,16 +175,27 @@ function readCreatableKind(kind: unknown): KindAndType {
   return kindAndType;
 }
 
-function readByKind([newKind, ...others]: readonly unknown[], rules: IContentRules): INewElement {
+/**
+ * Reads what `create()` and the others take: a kind, its attributes and a function.
+ * @throws {TypeError} If any of it is wrong.
+ */
+export function readByKind(
+  [newKind, first, second]: readonly unknown[],
+  rules: IContentRules,
+): INewElement {
   const kind = readCreatableKind(newKind);
-  const [attributes = {}, configure] =
-    typeof others[0] === "function" ? [undefined, others[0]] : others;
+  const isWithoutAttributes = typeof first === "function";
+  const attributes = isWithoutAttributes || first === undefined ? {} : first;
+  const configure = isWithoutAttributes ? first : second;
   assertObject("The attributes of an element", attributes);
-  const builder = new NewElementBuilder(kind, attributes, rules);
-  if (configure !== undefined) {
-    assertFunction("What makes the new element", configure);
-    (configure as (element: NewElementBuilder) => void)(builder);
+  // Most of the time, there is no function: no builder is then made for it.
+  if (configure === undefined) {
+    const texts = readAttributes(kind, attributes as Readonly<Record<string, unknown>>);
+    return { kind: kind[0], attributes: texts, content: [], listeners: [] };
   }
+  assertFunction("What makes the new element", configure);
+  const builder = new NewElementBuilder(kind, attributes, rules);
+  (configure as (element: NewElementBuilder) => void)(builder);
   return builder.build();
 }
 
@@ -234,11 +246,6 @@ function readElement(item: unknown, rules: IContentRules): NewContent[number] {
   return moved === undefined ? readDeclaration(item, rules) : { moved };
 }
 
-function readItem(item: unknown, rules: IContentRules): NewContent {
-  if (item === undefined) return [];
-  return [typeof item === "string" ? item : readElement(item, rules)];
-}
-
 /** @throws {TypeError} If `list` is not a list, or something in it is wrong. */
 export function readList(list: unknown, rules: IContentRules): NewContent {
   if (!Array.isArray(list)) {
@@ -246,7 +253,13 @@ export function readList(list: unknown, rules: IContentRules): NewContent {
       `A content must be a list of elements and texts, e.g. [{ kind: "li" }, "text"], not ${describe(list)}`,
     );
   }
-  return list.flatMap((item: unknown) => readItem(item, rules));
+  const content: NewContent[number][] = [];
+  for (const item of list as readonly unknown[]) {
+    if (item !== undefined) {
+      content.push(typeof item === "string" ? item : readElement(item, rules));
+    }
+  }
+  return content;
 }
 
 /**
@@ -352,10 +365,11 @@ function writeAttributes(dom: IDomElement, { kind, attributes }: INewElement): v
   if (style !== undefined) dom.style.cssText = style;
 }
 
-function createOne(factory: IElementFactory, element: INewElement): IDomElement {
+/** @throws {TypeError} If a list has no option for its value. */
+export function createOne(factory: IElementFactory, element: INewElement): IDomElement {
   const { kind, attributes, content, listeners } = element;
   const dom = factory.document.createElement(tagNameOf(kind));
-  writeAttributes(dom, element);
+  if (attributes.size > 0) writeAttributes(dom, element);
   noteOpen(dom);
   if (content.length > 0) dom.append(...createContent(factory, dom, content));
   // A list needs its options first.

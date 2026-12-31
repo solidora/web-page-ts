@@ -1,4 +1,3 @@
-import { ancestryOf } from "./ancestry.ts";
 import type { DomContent, IDomDocument, IDomElement } from "./dom.ts";
 import { originOf } from "./element.ts";
 import { moveAttributes, releaseAttributes } from "./held-attributes.ts";
@@ -6,8 +5,10 @@ import { kindOf } from "./kinds.ts";
 import {
   assertHasContent,
   createContent,
+  createOne,
   type IElementFactory,
   type NewContent,
+  readByKind,
   readDeclaration,
   readList,
   readNewContent,
@@ -57,6 +58,8 @@ const putBefore =
 export class Placing {
   readonly #context: IPlacingContext;
   readonly #factory: IElementFactory;
+  /** For what isn't on the page yet. */
+  readonly #newRules = this.#rulesFor(undefined);
 
   constructor(context: IPlacingContext) {
     this.#context = context;
@@ -75,14 +78,12 @@ export class Placing {
 
   /** Creates an element that isn't on the page yet, from what `create()` takes. */
   create(args: readonly unknown[]): AnyElement {
-    const rules = this.#rulesFor(undefined);
     const [first] = args;
     const isDeclared = typeof first === "object" && first !== null;
-    const content = isDeclared
-      ? [readDeclaration(first, rules)]
-      : readNewContent(args, rules).content;
-    const [dom] = createContent(this.#factory, this.#context.document.body!, content);
-    return this.#context.of(dom as IDomElement);
+    const element = isDeclared
+      ? readDeclaration(first, this.#newRules)
+      : readByKind(args, this.#newRules);
+    return this.#context.of(createOne(this.#factory, element));
   }
 
   /** Adds in `parent` what `args` says. Gives the new element, unless it was a list. */
@@ -218,8 +219,8 @@ export class Placing {
 
 /** @throws {TypeError} If `parent`, when there is one, is `child` or is inside of it. */
 function assertIsNotIn(child: IDomElement, parent: IDomElement | undefined): void {
-  if (parent === undefined) return;
-  for (const dom of ancestryOf(parent)) {
+  // Not `ancestryOf()`: this is for every element that is added.
+  for (let dom = parent ?? null; dom !== null; dom = dom.parentElement) {
     if (dom === child) throw new TypeError("An element can't contain itself");
   }
 }

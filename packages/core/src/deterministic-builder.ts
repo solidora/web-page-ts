@@ -1,5 +1,6 @@
 import type { InitialBody } from "./content-types.ts";
 import { createMemoryStage, MemoryDocument } from "./memory-document.ts";
+import { originOf } from "./element.ts";
 import { MemoryActor } from "./memory-actor.ts";
 import { type NewContent, readInitialBody } from "./new-elements.ts";
 import { createPage } from "./page.ts";
@@ -69,15 +70,20 @@ function createManualPage({ initialBody, keyboard }: ManualOptions): IManualWebP
   const document = new MemoryDocument();
   const isMac = keyboard === "mac";
   const actor = new MemoryActor(document, isMac);
+  const actors = new WeakMap<object, ElementActor>();
+  // One for all the elements, whose actor is made when it is needed: a test acts on few of them.
+  const ofElement: PropertyDescriptor = {
+    get(this: object) {
+      const known = actors.get(this) ?? actor.of(originOf(this)!.dom);
+      actors.set(this, known);
+      return known;
+    },
+  };
   const page = createPage(document, {
     isMac,
     stage: createMemoryStage(document),
     initialBody,
-    complete: (element, dom) => {
-      // Made when it is needed: a test acts on few of its elements.
-      let known: ElementActor | undefined;
-      Object.defineProperty(element, "actor", { get: () => (known ??= actor.of(dom)) });
-    },
+    complete: (element) => Object.defineProperty(element, "actor", ofElement),
   });
   Object.defineProperty(page, "actor", { value: actor.ofPage });
   return page as unknown as IManualWebPageProvider;

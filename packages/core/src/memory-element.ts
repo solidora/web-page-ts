@@ -79,6 +79,17 @@ export interface IOwnerDocument {
   sendOwn(element: MemoryElement, type: string): void;
 }
 
+/** An element can be there twice: as in the DOM, the last place wins. Most often, there is only one. */
+const withoutRepeats = (content: readonly DomContent[]): readonly DomContent[] =>
+  content.length === 1
+    ? content
+    : content.filter(
+        (item, place) => typeof item === "string" || content.lastIndexOf(item) === place,
+      );
+
+const elementsIn = (content: readonly DomContent[]): readonly MemoryElement[] =>
+  content.filter((item): item is MemoryElement => typeof item !== "string");
+
 /** The styles of an element, kept in its attribute. */
 class MemoryStyle implements IDomStyle {
   readonly #element: MemoryElement;
@@ -163,7 +174,7 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   }
 
   get children(): readonly MemoryElement[] {
-    return this.#content.filter((item): item is MemoryElement => typeof item !== "string");
+    return elementsIn(this.#content);
   }
 
   /** Everything it contains, in page order. */
@@ -211,25 +222,29 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
 
   /** Puts `content` before what is at `index`. What is already here moves. */
   #insert(index: number, content: readonly DomContent[]): void {
-    // An element can be there twice: as in the DOM, the last place wins.
-    const added = content.filter(
-      (item, place) => typeof item === "string" || content.lastIndexOf(item) === place,
-    ) as readonly (string | MemoryElement)[];
-    const after = this.#content
-      .slice(index)
-      .filter((item) => typeof item === "string" || !added.includes(item));
-    const elements = added.filter((item): item is MemoryElement => typeof item !== "string");
+    const added = withoutRepeats(content);
+    const after = this.#countFrom(index, added);
+    const elements = elementsIn(added);
     for (const element of elements) element.remove();
     // What moved from before `index` is gone from there.
-    this.#content.splice(this.#content.length - after.length, 0, ...added);
+    const place = this.#content.length - after;
+    this.#content.splice(place, 0, ...(added as readonly (string | MemoryElement)[]));
     for (const element of elements) element.#join(this);
+  }
+
+  /** How many items there are from `index` that `added` doesn't move. */
+  #countFrom(index: number, added: readonly DomContent[]): number {
+    return this.#content
+      .slice(index)
+      .filter((item) => typeof item === "string" || !added.includes(item)).length;
   }
 
   #join(parent: MemoryElement): void {
     this.#parent = parent;
     // A checked radio button unchecks those of the group it joins.
-    const added = [this, ...this.descendants];
-    for (const radio of added.filter(({ kind, checked }) => kind === "radio" && checked)) {
+    const added: MemoryElement[] = [this];
+    this.#addDescendantsTo(added);
+    for (const radio of added.filter((one) => one.kind === "radio" && one.checked)) {
       radio.checked = true;
     }
   }
