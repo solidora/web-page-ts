@@ -10,7 +10,6 @@ export interface IBox {
 }
 
 export interface IStyles extends IDomStyle {
-  getPropertyValue(name: string): string;
   getPropertyPriority(name: string): string;
 }
 

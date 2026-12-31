@@ -5,7 +5,7 @@ type Listener = (event: IDomEvent) => void;
 /** What an event has, but for its target and its methods. */
 export type EventDetails = Omit<
   IDomEvent,
-  "type" | "target" | "preventDefault" | "stopPropagation"
+  "type" | "target" | "defaultPrevented" | "preventDefault" | "stopPropagation"
 >;
 
 /** An event of the page in memory. */

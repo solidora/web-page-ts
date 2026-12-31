@@ -1,7 +1,7 @@
 import type { DomContent, IDomCheckableElement, IDomStyle } from "./dom.ts";
 import { HTML_NAMESPACE, kindOf } from "./kinds.ts";
 import { MemoryEventTarget } from "./memory-events.ts";
-import { readStyles, writeStyles } from "./styles.ts";
+import { readStyles, splitPriority, writeStyles } from "./styles.ts";
 import type { ElementKind } from "./types.ts";
 
 /** What the user acts on: it can have the focus, be disabled and have a label. */
@@ -104,6 +104,10 @@ class MemoryStyle implements IDomStyle {
 
   set cssText(text: string) {
     this.#element.setAttribute("style", writeStyles(readStyles(text)));
+  }
+
+  getPropertyValue(name: string): string {
+    return splitPriority(readStyles(this.cssText).get(name) ?? "")[0];
   }
 
   setProperty(name: string, value: string, priority = ""): void {

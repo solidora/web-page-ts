@@ -1,3 +1,4 @@
+import type { IAddonHost } from "./addon.ts";
 import type { IModifiers, IPosition, PointerButton } from "./event-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
 import type {
@@ -130,4 +131,10 @@ export type ManualElements = {
 /** A page in memory, whose actor is the test. */
 export interface IManualWebPageProvider extends IWebPageProvider<ManualElements> {
   readonly actor: IPageActor;
+}
+
+/** What an addon gets of a manual provider. */
+export interface IManualAddonHost extends IAddonHost {
+  readonly mode: "manual";
+  readonly page: IManualWebPageProvider;
 }

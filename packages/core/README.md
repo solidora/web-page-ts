@@ -42,6 +42,7 @@ Pages are scoped per call site and never leak into unrelated code, making tests 
 - **Only in tests**: the code can't use the actor, as production elements don't have one.
 - **Any keyboard**: test the shortcuts of a Mac on any computer.
 - **Narrow interfaces**: code can ask for only what it uses, such as `IPointerEventReceiver`.
+- **Extensible**: add your own features to the page, with [addons](#addons).
 - **No dependency**, and tree-shakable: no deterministic web page providers bundled when not imported.
 
 ## Install
@@ -493,9 +494,39 @@ The actor does what a browser would let a user do: a click gives the focus, chec
 
 Some effects are not simulated: `press` sends the events of the keys, and never writes, moves the focus or clicks. Only Enter does more: it ends the change of an `input`. `type` writes any text, whatever the `maxLength` or the `pattern`. Submitting a form, opening a popover, scrolling, the clipboard and dropping files don't exist either. A `hidden` or `inert` element still reacts to your test, though a real user couldn't use it.
 
+### Addons
+
+An addon gives the page something more, in production and in tests. Write a function that makes it, and give what it returns to `use()`, before the mode:
+
+```typescript
+import { createWebPageProvider, type IAddon } from "@solidora/web-page";
+
+interface IWithForms {
+  readonly forms: { setDisabled(isDisabled: boolean): void };
+}
+
+const formsAddon = (): IAddon<IWithForms> => ({
+  name: "forms",
+  attach: ({ page }) => ({
+    forms: {
+      setDisabled(isDisabled) {
+        for (const button of page.getAll("button")) button.disabled = isDisabled;
+      },
+    },
+  }),
+});
+
+const page = createWebPageProvider().use(formsAddon()).asNative().create();
+page.forms.setDisabled(true); // the code asks for IWebPageProvider & IWithForms
+```
+
+- `attach` runs once for each page, when its initial body is there. It gets the `page`, the `mode` (`"native"` or `"manual"`), and the `document` that the page is built on: the browser's own one in native mode, one in memory in tests.
+- An addon can't replace what the page already has.
+- An addon for one mode only is an `IAddon<…, INativeAddonHost>`, or an `IAddon<…, IManualAddonHost>`, which also gets the actor. The other mode then doesn't take it.
+
 ## Errors
 
-- `Error`: an element that is missing or of another kind, or, in a test, something that the actor can't do.
+- `Error`: an element that is missing or of another kind, an addon used twice or that adds what the page already has, or, in a test, something that the actor can't do.
 - `TypeError`: a wrong argument, or a native provider without a page.
 - `RangeError`: a place that its parent doesn't have, such as an index that is too big.
 

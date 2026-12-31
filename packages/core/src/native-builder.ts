@@ -1,3 +1,4 @@
+import { attachAddons, type IAddon, type INativeAddonHost, withAddon } from "./addon.ts";
 import type { InitialBody } from "./content-types.ts";
 import type { INativeDocument } from "./native-dom.ts";
 import { NativeStage } from "./native-stage.ts";
@@ -18,20 +19,30 @@ export interface INativeWebPageOptions {
   withInitialBody(initial: InitialBody): INativeWebPageOptions;
 }
 
-/** Builds a native provider. */
-export interface INativeWebPageProviderBuilder {
+/** Builds a native provider. `TAdded` is what its addons add to it. */
+export interface INativeWebPageProviderBuilder<TAdded = unknown> {
   /**
    * Builds the provider. Every one gives the same page, and an initial body replaces its content each
    * time.
    * @throws {TypeError} If there is no page, as on a server, or if a "select" of the initial body has
    * no option for its value.
-   * @throws {Error} If there is an initial body, but the page has no body yet.
+   * @throws {Error} If there is an initial body, but the page has no body yet, or if an addon adds
+   * what the page already has.
    */
-  create(): IWebPageProvider;
+  create(): IWebPageProvider & TAdded;
 }
 
-/** Starts building a provider: pick the mode first. */
-export interface IWebPageProviderBuilder {
+/** Starts building a provider: add the addons, if any, then pick the mode. */
+export interface IWebPageProviderBuilder<TAdded = unknown> {
+  /**
+   * Adds an addon to the providers, e.g. `use(addon())`.
+   * @returns A new builder: this one stays as it is.
+   * @throws {TypeError} If it is the function that makes the addon, which has to be called.
+   * @throws {Error} If an addon of the same name is already used.
+   */
+  use<TSurface extends object>(
+    addon: IAddon<TSurface, INativeAddonHost>,
+  ): IWebPageProviderBuilder<TAdded & TSurface>;
   /**
    * The page that the code runs in, through `document`. `configure` declares what it is at first, and
    * it stays as it is otherwise.
@@ -39,7 +50,7 @@ export interface IWebPageProviderBuilder {
    */
   asNative(
     configure?: (native: INativeWebPageOptions) => INativeWebPageOptions,
-  ): INativeWebPageProviderBuilder;
+  ): INativeWebPageProviderBuilder<TAdded>;
 }
 
 /** What the browser gives. */
@@ -59,31 +70,41 @@ class NativeOptions implements INativeWebPageOptions {
   }
 }
 
-function createNativePage(initialBody: NewContent | undefined): IWebPageProvider {
+type NativeAddons = readonly IAddon<object, INativeAddonHost>[];
+
+function createNativePage(
+  initialBody: NewContent | undefined,
+  addons: NativeAddons,
+): IWebPageProvider {
   const { document, navigator } = globalThis as unknown as IBrowserGlobals;
   if (document === undefined) {
     throw new TypeError(
       "There is no page here: the native provider needs a browser. In tests, use @solidora/web-page/deterministic",
     );
   }
-  return createPage(document, {
+  const created = createPage(document, {
     isMac: isApple(navigator?.platform),
     stage: new NativeStage(document),
     initialBody,
   });
+  attachAddons({ ...created, mode: "native" }, addons);
+  return created.page;
 }
+
+const builderWith = (addons: NativeAddons): IWebPageProviderBuilder<never> => ({
+  use: (addon: NativeAddons[number]) => builderWith(withAddon(addons, addon)),
+  asNative(configure = (native) => native) {
+    const example = '(native) => native.withInitialBody([{ kind: "button" }])';
+    // Read now: these options may still change.
+    const { initialBody } = configureWith("asNative()", configure, new NativeOptions(), example);
+    return { create: () => createNativePage(initialBody, addons) as never };
+  },
+});
 
 /**
  * Starts building the provider of the page that the code runs in:
  * `createWebPageProvider().asNative().create()`.
  */
 export function createWebPageProvider(): IWebPageProviderBuilder {
-  return {
-    asNative(configure = (native) => native) {
-      const example = '(native) => native.withInitialBody([{ kind: "button" }])';
-      // Read now: these options may still change.
-      const { initialBody } = configureWith("asNative()", configure, new NativeOptions(), example);
-      return { create: () => createNativePage(initialBody) };
-    },
-  };
+  return builderWith([]);
 }

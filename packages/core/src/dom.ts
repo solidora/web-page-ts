@@ -16,6 +16,8 @@ export interface IDomEventTarget {
 export interface IDomEvent {
   readonly type: string;
   readonly target: unknown;
+  /** Whether a listener called `preventDefault()`. */
+  readonly defaultPrevented: boolean;
   preventDefault(): void;
   stopPropagation(): void;
   readonly key?: string;
@@ -36,6 +38,8 @@ export interface IDomEvent {
 export interface IDomStyle {
   /** All of them. */
   cssText: string;
+  /** The value of a style, without its priority: `""` when it has none. */
+  getPropertyValue(name: string): string;
   setProperty(name: string, value: string, priority?: string): void;
   removeProperty(name: string): void;
 }
@@ -43,6 +47,7 @@ export interface IDomStyle {
 /** What an element can contain. */
 export type DomContent = IDomElement | string;
 
+/** An element. */
 export interface IDomElement extends IDomEventTarget {
   readonly localName: string;
   readonly namespaceURI: string | null;
@@ -81,9 +86,12 @@ export interface IDomCheckableElement extends IDomValueElement {
   checked: boolean;
 }
 
+/** The document of a page: its body, and what makes and finds elements. */
 export interface IDomDocument extends IDomEventTarget {
   /** `null` while the browser is still reading what comes before the body. */
   readonly body: IDomElement | null;
+  /** The element with the focus, or the body when there is none. */
+  readonly activeElement: IDomElement | null;
   createElement(name: string): IDomElement;
   getElementById(id: string): IDomElement | null;
   getElementsByTagName(name: string): ArrayLike<IDomElement>;

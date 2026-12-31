@@ -1,4 +1,5 @@
 /** What both entry points export. */
+export type { IAddon, IAddonHost } from "./addon.ts";
 export type { AriaRole } from "./aria-roles.ts";
 export type { Autocomplete } from "./autocomplete.ts";
 export type {
@@ -14,6 +15,7 @@ export type {
 export type * from "./aria-types.ts";
 export type * from "./content-types.ts";
 export type { CssName } from "./css-names.ts";
+export type * from "./dom.ts";
 export type * from "./event-types.ts";
 export type * from "./facet-types.ts";
 export type { ControlKind, PlainElementKind } from "./kinds.ts";
