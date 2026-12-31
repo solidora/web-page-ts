@@ -27,6 +27,10 @@ export class MemoryDocument extends MemoryEventTarget implements IDomDocument, I
     return this.#focused?.isFocusable ? this.#focused : undefined;
   }
 
+  get activeElement(): MemoryElement {
+    return this.focused ?? this.body;
+  }
+
   /** Gives the focus to `element`, or to none. */
   moveFocus(element: MemoryElement | undefined): void {
     if (this.focused === element) return;

@@ -1,10 +1,11 @@
+import { attachAddons, type IAddon, withAddon } from "./addon.ts";
 import type { InitialBody } from "./content-types.ts";
 import { createMemoryStage, MemoryDocument } from "./memory-document.ts";
 import { originOf } from "./element.ts";
 import { MemoryActor } from "./memory-actor.ts";
 import { type NewContent, readInitialBody } from "./new-elements.ts";
 import { createPage } from "./page.ts";
-import type { ElementActor, IManualWebPageProvider } from "./actor-types.ts";
+import type { ElementActor, IManualAddonHost, IManualWebPageProvider } from "./actor-types.ts";
 import { configureWith, describe } from "./validation.ts";
 
 /** Which keyboard the actor has: on `"mac"`, `ControlOrMeta` is Command, and Control on `"pc"`. */
@@ -27,17 +28,27 @@ export interface IManualWebPageOptions {
   withKeyboard(keyboard: Keyboard): IManualWebPageOptions;
 }
 
-/** Builds a manual provider. */
-export interface IManualWebPageProviderBuilder {
+/** Builds a manual provider. `TAdded` is what its addons add to it. */
+export interface IManualWebPageProviderBuilder<TAdded = unknown> {
   /**
    * Builds the provider of a new page, which shares nothing with the others.
    * @throws {TypeError} If a "select" of the initial body has no option for its value.
+   * @throws {Error} If an addon adds what the page already has.
    */
-  create(): IManualWebPageProvider;
+  create(): IManualWebPageProvider & TAdded;
 }
 
-/** Starts building a deterministic provider: pick the mode first. */
-export interface IDeterministicWebPageProviderBuilder {
+/** Starts building a deterministic provider: add the addons, if any, then pick the mode. */
+export interface IDeterministicWebPageProviderBuilder<TAdded = unknown> {
+  /**
+   * Adds an addon to the providers, e.g. `use(addon())`.
+   * @returns A new builder: this one stays as it is.
+   * @throws {TypeError} If it is the function that makes the addon, which has to be called.
+   * @throws {Error} If an addon of the same name is already used.
+   */
+  use<TSurface extends object>(
+    addon: IAddon<TSurface, IManualAddonHost>,
+  ): IDeterministicWebPageProviderBuilder<TAdded & TSurface>;
   /**
    * A page in memory, whose actor is the test: `page.actor` and the `actor` of each element.
    * `configure` declares what it is at first, and it is empty otherwise.
@@ -45,7 +56,7 @@ export interface IDeterministicWebPageProviderBuilder {
    */
   asManual(
     configure?: (manual: IManualWebPageOptions) => IManualWebPageOptions,
-  ): IManualWebPageProviderBuilder;
+  ): IManualWebPageProviderBuilder<TAdded>;
 }
 
 class ManualOptions implements IManualWebPageOptions {
@@ -66,7 +77,12 @@ class ManualOptions implements IManualWebPageOptions {
   }
 }
 
-function createManualPage({ initialBody, keyboard }: ManualOptions): IManualWebPageProvider {
+type ManualAddons = readonly IAddon<object, IManualAddonHost>[];
+
+function createManualPage(
+  { initialBody, keyboard }: ManualOptions,
+  addons: ManualAddons,
+): IManualWebPageProvider {
   const document = new MemoryDocument();
   const isMac = keyboard === "mac";
   const actor = new MemoryActor(document, isMac);
@@ -79,33 +95,38 @@ function createManualPage({ initialBody, keyboard }: ManualOptions): IManualWebP
       return known;
     },
   };
-  const page = createPage(document, {
+  const created = createPage(document, {
     isMac,
     stage: createMemoryStage(document),
     initialBody,
     complete: (element) => Object.defineProperty(element, "actor", ofElement),
   });
-  Object.defineProperty(page, "actor", { value: actor.ofPage });
-  return page as unknown as IManualWebPageProvider;
+  Object.defineProperty(created.page, "actor", { value: actor.ofPage });
+  const page = created.page as unknown as IManualWebPageProvider;
+  attachAddons({ ...created, mode: "manual", page }, addons);
+  return page;
 }
+
+const builderWith = (addons: ManualAddons): IDeterministicWebPageProviderBuilder<never> => ({
+  use: (addon: ManualAddons[number]) => builderWith(withAddon(addons, addon)),
+  asManual(configure = (manual) => manual) {
+    const example = '(manual) => manual.withKeyboard("mac")';
+    const { initialBody, keyboard } = configureWith(
+      "asManual()",
+      configure,
+      new ManualOptions(),
+      example,
+    );
+    // A copy: these options may still change.
+    const options = Object.assign(new ManualOptions(), { initialBody, keyboard });
+    return { create: () => createManualPage(options, addons) as never };
+  },
+});
 
 /**
  * Starts building the provider of a page in memory, for tests:
  * `createWebPageProvider().asManual().create()`.
  */
 export function createDeterministicWebPageProvider(): IDeterministicWebPageProviderBuilder {
-  return {
-    asManual(configure = (manual) => manual) {
-      const example = '(manual) => manual.withKeyboard("mac")';
-      const { initialBody, keyboard } = configureWith(
-        "asManual()",
-        configure,
-        new ManualOptions(),
-        example,
-      );
-      // A copy: these options may still change.
-      const options = Object.assign(new ManualOptions(), { initialBody, keyboard });
-      return { create: () => createManualPage(options) };
-    },
-  };
+  return builderWith([]);
 }

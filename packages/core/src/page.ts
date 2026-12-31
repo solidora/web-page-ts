@@ -1,3 +1,4 @@
+import type { IAddonHost } from "./addon.ts";
 import { ancestryOf, isElement } from "./ancestry.ts";
 import type { IDomDocument, IDomElement } from "./dom.ts";
 import { createElement, type IElementContext } from "./element.ts";
@@ -209,6 +210,9 @@ class Elements implements IElementContext {
   };
 }
 
+/** A page, and what its addons need of it besides their mode. */
+type ICreatedPage = Omit<IAddonHost, "mode">;
+
 /** The page of a document. */
 class WebPage {
   readonly #document: IDomDocument;
@@ -247,6 +251,12 @@ class WebPage {
   }
 }
 
-/** The page of a document, whose elements the types say. */
-export const createPage = (document: IDomDocument, settings: IPageSettings): IWebPageProvider =>
-  new WebPage(document, settings) as unknown as IWebPageProvider;
+/** The page of a document, whose elements the types say, and what its addons need of it. */
+export function createPage(document: IDomDocument, settings: IPageSettings): ICreatedPage {
+  const page = new WebPage(document, settings);
+  return {
+    page: page as unknown as IWebPageProvider,
+    document,
+    isWaiting: settings.stage.isConcealed,
+  };
+}
