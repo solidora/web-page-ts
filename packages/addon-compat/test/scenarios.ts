@@ -224,7 +224,7 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
     );
     log.push(
       outcomeOf(() => classList.toggle("a b")),
-      outcomeOf(() => classList.replace("", "")),
+      outcomeOf(() => classList.replace("", "x")),
     );
     classList.forEach((name, index, all) => log.push([name, index, all === classList]));
     classList.value = "x  y";
