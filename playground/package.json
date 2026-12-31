@@ -9,7 +9,7 @@
     "swap": "vite --open /swap.html"
   },
   "dependencies": {
-    "@solidora/web-page": "0.1.0"
+    "@solidora/web-page": "0.2.0"
   },
   "devDependencies": {
     "vite": "7.3.8"

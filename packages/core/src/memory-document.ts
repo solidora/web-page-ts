@@ -1,10 +1,10 @@
 import type { IDomDocument } from "./dom.ts";
-import { MemoryElement } from "./memory-element.ts";
-import { type EventDetails, MemoryEventTarget, sendEvent } from "./memory-events.ts";
+import { type IOwnerDocument, MemoryElement } from "./memory-element.ts";
+import { type EventDetails, MemoryEventTarget, sendEvent, sendOwnEvent } from "./memory-events.ts";
 import { type ISwapStage, continuationOf } from "./swap.ts";
 
 /** The document of a page in memory, without layout, style or script. */
-export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
+export class MemoryDocument extends MemoryEventTarget implements IDomDocument, IOwnerDocument {
   readonly body: MemoryElement = new MemoryElement("body", this);
   #focused: MemoryElement | undefined;
 
@@ -34,7 +34,7 @@ export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
     // A listener may have given the focus to another element, or removed this one.
     if (element === undefined || this.focused !== undefined || !element.isFocusable) return;
     this.#focused = element;
-    sendEvent([element], "focus");
+    this.sendOwn(element, "focus");
   }
 
   #takeFocus(): void {
@@ -42,7 +42,11 @@ export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
     this.#focused = undefined;
     if (focused === undefined) return;
     this.finishChange(focused);
-    sendEvent([focused], "blur");
+    this.sendOwn(focused, "blur");
+  }
+
+  dropFocus(element: MemoryElement): void {
+    if (this.#focused?.ancestry.includes(element)) this.#focused = undefined;
   }
 
   /** Shows `next` in place of `current`: what goes on in one goes on in the other. */
@@ -67,6 +71,12 @@ export class MemoryDocument extends MemoryEventTarget implements IDomDocument {
    */
   send(element: MemoryElement, type: string, details?: EventDetails): boolean {
     return sendEvent([...element.ancestry, this], type, details);
+  }
+
+  /** Sends an event that stays on `element`. What is around only sees it on its way down. */
+  sendOwn(element: MemoryElement, type: string, details?: EventDetails): void {
+    const page = element.isOnPage ? [this] : [];
+    sendOwnEvent([element, ...element.ancestry.slice(1), ...page], type, details);
   }
 }
 

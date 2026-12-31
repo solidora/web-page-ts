@@ -1,21 +1,25 @@
 import type { IDomElement } from "./dom.ts";
+import type { EventDetails } from "./memory-events.ts";
 import type { MemoryDocument } from "./memory-document.ts";
 import { CONTROL_KINDS, type MemoryElement } from "./memory-element.ts";
-import { type IShortcutKeys, keyValueOf, readShortcut } from "./shortcut.ts";
-import type { IModifierKeys } from "./types.ts";
+import type { PointerButton } from "./event-types.ts";
+import { type IModifierKeys, type IShortcutKeys, keyValueOf, readShortcut } from "./shortcut.ts";
 import type {
-  ElementUser,
-  IElementUser,
-  IPageUser,
-  IPointerButtonOptions,
+  ElementActor,
+  IElementActor,
+  IPageActor,
   IPointerOptions,
-  ISelectUser,
-  ITextFieldUser,
-  IUserActionResult,
-} from "./user-types.ts";
+  ISelectActor,
+  ITextFieldActor,
+  IActionResult,
+  PointerButtonOptions,
+} from "./actor-types.ts";
 import { assertString, describe } from "./validation.ts";
 
-/** The key of each modifier, in the order in which the user presses them. */
+const isSamePath = (one: readonly unknown[], other: readonly unknown[]): boolean =>
+  one.length === other.length && one.every((item, index) => item === other[index]);
+
+/** The key of each modifier, in the order in which the actor presses them. */
 const MODIFIERS = [
   ["ctrlKey", "Control"],
   ["metaKey", "Meta"],
@@ -30,12 +34,44 @@ const NO_MODIFIER: IModifierKeys = Object.freeze({
   metaKey: false,
 });
 
-const resultOf = (defaultPrevented: boolean): IUserActionResult =>
-  Object.freeze({ defaultPrevented });
+const resultOf = (isBrowserActionSkipped: boolean): IActionResult =>
+  Object.freeze({ isBrowserActionSkipped });
 
 const isTextField = ({ kind }: MemoryElement): boolean => kind === "input" || kind === "textarea";
 
-const buttonOf = (options?: IPointerButtonOptions): number => options?.button ?? 0;
+const BUTTONS: Readonly<Record<Exclude<PointerButton, "extra">, number>> = {
+  primary: 0,
+  middle: 1,
+  secondary: 2,
+};
+
+/** The number in the DOM of the button that a test names. */
+function buttonOf({ button = "primary", buttonNumber }: PointerButtonOptions = {}): number {
+  if (button === "extra") {
+    if (Number.isInteger(buttonNumber) && buttonNumber! > 3) return buttonNumber! - 1;
+    throw new TypeError(
+      `The buttonNumber of an "extra" button must be a whole number over 3, not ${describe(buttonNumber)}`,
+    );
+  }
+  if (Object.hasOwn(BUTTONS, button)) return BUTTONS[button];
+  throw new TypeError(
+    `The button must be "primary", "middle", "secondary" or "extra", not ${describe(button)}`,
+  );
+}
+
+/** The "details" that a click on `clicked` opens or closes, unless a control is in between. */
+function findOpened(clicked: MemoryElement): MemoryElement | undefined {
+  const first = clicked.ancestry.find(
+    (one) => one.opened !== undefined || isControl(one) || one.isLink,
+  );
+  return first?.opened;
+}
+
+/** Opens or closes a "details", if any. */
+function toggle(details: MemoryElement | undefined): void {
+  if (details?.hasAttribute("open")) details.removeAttribute("open");
+  else details?.setAttribute("open", "");
+}
 
 /** Whether typing `character` writes it in `element`. */
 const canWrite = (element: MemoryElement, character: string): boolean =>
@@ -63,7 +99,7 @@ function followPointer(element: MemoryElement): MemoryElement | undefined {
 function findReleased(pressed: MemoryElement, released: MemoryElement): MemoryElement | undefined {
   if (pressed.isOnPage) return findClicked(pressed, released);
   const latest = pressed.ancestry.find((one) => one.getAttribute("id"))?.latest;
-  // Only what has the same id is the same thing for the user.
+  // Only what has the same id is the same thing for the actor.
   if (latest === undefined || !released.ancestry.includes(latest)) return undefined;
   return findClicked(latest, released);
 }
@@ -107,11 +143,13 @@ function check(element: MemoryElement): ICheck {
 }
 
 /** The person in front of a page in memory: sends what real browsers do, in the same order. */
-export class MemoryUser {
+export class MemoryActor {
   readonly #document: MemoryDocument;
   readonly #isMac: boolean;
   #pointed: MemoryElement;
-  #position = { clientX: 0, clientY: 0 };
+  /** What the pointer is over: an element and its parents. */
+  #entered: readonly MemoryElement[];
+  #position = { x: 0, y: 0 };
   /** Where the main button went down, until it goes up. */
   #pressed: MemoryElement | undefined;
 
@@ -119,25 +157,26 @@ export class MemoryUser {
     this.#document = document;
     this.#isMac = isMac;
     this.#pointed = document.body;
+    this.#entered = [document.body];
   }
 
   /** What to give to the test for the whole page. */
-  get ofPage(): IPageUser {
+  get ofPage(): IPageActor {
     return Object.freeze({
       press: (shortcut) => this.#press(readShortcut(shortcut, this.#isMac)),
       pointerMove: (options) => this.#move(options),
       pointerUp: (options) => this.#release(options),
-    } satisfies IPageUser);
+    } satisfies IPageActor);
   }
 
-  /** What to give to the test for `dom`, an element of the document of this user. */
-  of(dom: IDomElement): ElementUser {
+  /** What to give to the test for `dom`, an element of the document of this actor. */
+  of(dom: IDomElement): ElementActor {
     const element = dom as MemoryElement;
     const on = <T>(act: () => T): T => {
       this.#pointAt(element);
       return act();
     };
-    const user: IElementUser = {
+    const actor: IElementActor = {
       press: (shortcut) => {
         const keys = readShortcut(shortcut, this.#isMac);
         this.#focus(element);
@@ -150,20 +189,20 @@ export class MemoryUser {
     };
     if (isTextField(element)) {
       const type = (text: string): void => this.#type(element, text);
-      return Object.freeze({ ...user, type } satisfies ITextFieldUser);
+      return Object.freeze({ ...actor, type } satisfies ITextFieldActor);
     }
     if (element.kind === "select") {
       const selectOption = (value: string): void => this.#selectOption(element, value);
-      return Object.freeze({ ...user, selectOption } satisfies ISelectUser);
+      return Object.freeze({ ...actor, selectOption } satisfies ISelectActor);
     }
-    return Object.freeze(user);
+    return Object.freeze(actor);
   }
 
   // ---------------------------------------------------------------- keyboard
 
   #assertIsOnPage(element: MemoryElement): void {
     if (!element.isOnPage) {
-      throw new Error(`This ${element.kind} is not on the page: the user can't see it`);
+      throw new Error(`This ${element.kind} is not on the page: the actor can't see it`);
     }
   }
 
@@ -171,7 +210,7 @@ export class MemoryUser {
     this.#assertIsOnPage(element);
     if (!element.isFocusable) {
       const reason = element.isDisabled ? "is disabled" : "can't have the focus";
-      throw new Error(`This ${element.kind} ${reason}: the user can't use the keyboard on it`);
+      throw new Error(`This ${element.kind} ${reason}: the actor can't use the keyboard on it`);
     }
     element.focus();
   }
@@ -196,12 +235,12 @@ export class MemoryUser {
     return isPrevented;
   }
 
-  /** Enter says that the user is done with an input, not with a text area. */
+  /** Enter says that the actor is done with an input, not with a text area. */
   #validate(field: MemoryElement): void {
     if (field.kind === "input") this.#document.finishChange(field);
   }
 
-  #press(keys: IShortcutKeys): IUserActionResult {
+  #press(keys: IShortcutKeys): IActionResult {
     const { key: _, ...modifiers } = keys;
     const pressed = MODIFIERS.filter(([modifier]) => keys[modifier]);
     let held = NO_MODIFIER;
@@ -240,7 +279,7 @@ export class MemoryUser {
     this.#focus(element);
     const option = element.options.find((one) => one.value === value && !one.isDisabled);
     if (option === undefined) {
-      throw new Error(`This select has no option ${describe(value)} that the user can choose`);
+      throw new Error(`This select has no option ${describe(value)} that the actor can choose`);
     }
     if (element.choose(option)) this.#sendChange(element);
   }
@@ -267,26 +306,59 @@ export class MemoryUser {
     return followPointer(this.#pointed) ?? this.#document.body;
   }
 
+  /** Goes to the position and to the element of `options`: what is left and entered knows it. */
+  #enter(options: IPointerOptions = {}): MemoryElement {
+    this.#position = { ...this.#position, ...options.position };
+    const target = this.#target;
+    const entered = target.ancestry;
+    // Most of the time, nothing is left or entered.
+    if (isSamePath(entered, this.#entered)) return target;
+    const before = this.#entered;
+    this.#entered = entered;
+    this.#tellPath(before, entered, this.#detailsOf(-1, options));
+    return this.#target;
+  }
+
+  #tellPath(
+    before: readonly MemoryElement[],
+    entered: readonly MemoryElement[],
+    details: EventDetails,
+  ): void {
+    const left = before.filter((one) => one.isOnPage && !entered.includes(one));
+    for (const one of left) this.#document.sendOwn(one, "pointerleave", details);
+    const added = entered.filter((one) => !before.includes(one));
+    for (const one of added.reverse()) this.#document.sendOwn(one, "pointerenter", details);
+  }
+
+  #detailsOf(button: number, { modifiers = {} }: IPointerOptions): EventDetails {
+    const { control = false, alt = false, shift = false, meta = false } = modifiers;
+    return {
+      clientX: this.#position.x,
+      clientY: this.#position.y,
+      button,
+      ctrlKey: control,
+      altKey: alt,
+      shiftKey: shift,
+      metaKey: meta,
+    };
+  }
+
   #sendPointer(
     type: "click" | "pointerdown" | "pointermove" | "pointerup",
     target: MemoryElement,
     button: number,
     options: IPointerOptions = {},
   ): boolean {
-    const { clientX, clientY } = { ...this.#position, ...options };
-    this.#position = { clientX, clientY };
-    const { ctrlKey, altKey, shiftKey, metaKey } = { ...NO_MODIFIER, ...options };
-    const details = { clientX, clientY, button, ctrlKey, altKey, shiftKey, metaKey };
-    return this.#document.send(target, type, details);
+    return this.#document.send(target, type, this.#detailsOf(button, options));
   }
 
-  #move(options?: IPointerOptions): IUserActionResult {
-    return resultOf(this.#sendPointer("pointermove", this.#target, -1, options));
+  #move(options?: IPointerOptions): IActionResult {
+    return resultOf(this.#sendPointer("pointermove", this.#enter(options), -1, options));
   }
 
-  #hold(options?: IPointerButtonOptions): IUserActionResult {
+  #hold(options?: PointerButtonOptions): IActionResult {
     const button = buttonOf(options);
-    const target = this.#target;
+    const target = this.#enter(options);
     const isPrevented = this.#sendPointer("pointerdown", target, button, options);
     if (button === 0) this.#pressed = target;
     if (!isPrevented) {
@@ -295,16 +367,17 @@ export class MemoryUser {
     return resultOf(isPrevented);
   }
 
-  #release(options?: IPointerButtonOptions): IUserActionResult {
+  #release(options?: PointerButtonOptions): IActionResult {
     const button = buttonOf(options);
-    const isPrevented = this.#sendPointer("pointerup", this.#target, button, options);
+    const isPrevented = this.#sendPointer("pointerup", this.#enter(options), button, options);
     if (button === 0) this.#finishClick(options);
     return resultOf(isPrevented);
   }
 
-  #click(options?: IPointerOptions): IUserActionResult {
-    this.#hold({ ...options, button: 0 });
-    this.#sendPointer("pointerup", this.#target, 0, options);
+  #click(options?: IPointerOptions): IActionResult {
+    // Whatever button a test without types gives: only the primary one clicks.
+    this.#hold({ ...options, button: "primary", buttonNumber: undefined });
+    this.#sendPointer("pointerup", this.#enter(options), 0, options);
     return resultOf(this.#finishClick(options));
   }
 
@@ -317,12 +390,14 @@ export class MemoryUser {
 
   #clickOn(clicked: MemoryElement, options?: IPointerOptions): boolean {
     const isPrevented = this.#activate(clicked, options);
-    const field = isPrevented ? undefined : findLabeled(this.#document, clicked);
+    if (isPrevented) return true;
+    toggle(findOpened(clicked));
+    const field = findLabeled(this.#document, clicked);
     if (field !== undefined) {
       field.focus();
       this.#activate(field, options);
     }
-    return isPrevented;
+    return false;
   }
 
   /** Sends the click, with what it does to a checkbox or a radio button. */

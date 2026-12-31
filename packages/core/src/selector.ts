@@ -1,5 +1,5 @@
 import { ancestryOf } from "./ancestry.ts";
-import { readClasses } from "./class-list.ts";
+import { readClasses } from "./classes.ts";
 import type { IDomElement } from "./dom.ts";
 import { readAttribute } from "./held-attributes.ts";
 import { INPUT_TYPES, isInputType } from "./input-types.ts";
@@ -115,7 +115,7 @@ export function readIdSelector(selector: unknown): readonly [...KindAndType, id:
   const match = ID_SELECTOR.exec(selector as string);
   if (match === null) {
     throw new TypeError(
-      `getElement() takes one kind and one id, e.g. "input#name", not ${describe(selector)}`,
+      `get() takes one kind and one id, e.g. "input#name", not ${describe(selector)}`,
     );
   }
   return [kind, match[1], id as string];
@@ -149,13 +149,13 @@ function readAttributeFilter([name, value]: [string, string | true]): IAttribute
 export function readFilter(kind: unknown, filter: IElementFilter): SelectorParts {
   assertKind(kind);
   assertObject("The filter", filter);
-  const { classNames = [], attributes = {} } = filter;
-  classNames.forEach(assertClassName);
+  const { classes = [], attributes = {} } = filter;
+  classes.forEach(assertClassName);
   return [
     {
       kind,
       id: undefined,
-      classes: classNames,
+      classes,
       attributes: Object.entries(attributes).map(readAttributeFilter),
       excludedClasses: [],
       excludedAttributes: [],

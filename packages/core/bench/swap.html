@@ -63,23 +63,22 @@
         });
 
       function fill(list, version, count) {
-        for (let index = 0; index < count; index++) {
-          const row = page.createElement("li");
-          row.id = `row-${index}`;
-          if ((index + version) % 3 === 0) row.classList.add("done");
-          const text = page.createElement("span");
-          text.textContent = `Row ${index} of version ${version}`;
-          const remove = page.createElement("button");
-          remove.textContent = "Remove";
-          row.append(text, remove);
-          list.append(row);
-        }
+        const rows = Array.from({ length: count }, (_, index) => ({
+          kind: "li",
+          attributes: {
+            id: `row-${index}`,
+            class: (index + version) % 3 === 0 ? "done" : undefined,
+          },
+          content: [
+            { kind: "span", content: [`Row ${index} of version ${version}`] },
+            { kind: "button", content: ["Remove"] },
+          ],
+        }));
+        list.content.add(rows);
       }
 
       const createList = (version, count) => {
-        const list = page.createElement("ul");
-        list.id = "list";
-        list.classList.add("rows");
+        const list = page.create("ul", { id: "list", class: "rows" });
         fill(list, version, count);
         return list;
       };
@@ -88,7 +87,7 @@
         const next = createList(version, count);
         return () => {
           current.remove();
-          page.getElement("section#section").append(next);
+          page.get("section#section").content.add([next]);
         };
       }
 
@@ -98,38 +97,34 @@
       }
 
       async function run(name, prepare, rows, more) {
-        page.getElement("section#section").textContent = "";
-        page.getElement("section#section").append(createList(0, rows));
+        page.get("section#section").content.replaceWith([createList(0, rows)]);
         await pause();
         const times = [];
         for (let version = 1; version <= RUNS; version++) {
           const count = rows + (version % 2) * more;
-          const act = await prepare(page.getElement("ul#list"), version, count);
+          const act = await prepare(page.get("ul#list"), version, count);
           await pause();
           times.push(await measure(act));
           await pause();
         }
-        const result = page.createElement("tr");
-        for (const text of [name, ...[0, 1].map((part) => median(times.map((all) => all[part])))]) {
-          const cell = page.createElement("td");
-          cell.textContent = text;
-          result.append(cell);
-        }
-        page.getElement("tbody#results").append(result);
+        const texts = [name, ...[0, 1].map((part) => median(times.map((all) => all[part])))];
+        page.get("tbody#results").content.add("tr", (result) => {
+          for (const text of texts) result.with("td", (cell) => cell.withText(text));
+        });
       }
 
-      page.getElement("button#run").onClick(async () => {
-        const rows = Number(page.getElement("input#rows").value);
-        const state = page.getElement("p#state");
-        page.getElement("tbody#results").textContent = "";
-        page.getElement("button#run").disabled = true;
-        state.textContent = "Running: keep this page visible.";
+      page.get("button#run").onClick(async () => {
+        const rows = page.get("input#rows[type='number']").value;
+        const state = page.get("p#state");
+        page.get("tbody#results").content.clear();
+        page.get("button#run").disabled = true;
+        state.content.text = "Running: keep this page visible.";
         await run("Not prepared", replace, rows, 0);
         await run("prepareSwap() and swap()", swap, rows, 0);
         await run("Not prepared, 10 more rows", replace, rows, 10);
         await run("prepareSwap() and swap(), 10 more rows", swap, rows, 10);
-        state.textContent = "Done.";
-        page.getElement("button#run").disabled = false;
+        state.content.text = "Done.";
+        page.get("button#run").disabled = false;
       });
     </script>
   </body>

@@ -17,47 +17,45 @@ const browser = globalThis as unknown as IBrowserGlobals;
 
 function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): void {
   const page = createWebPageProvider().asNative().create();
-  const form = page.createElement("form");
-  const name = page.createElement("input");
-  name.id = "smoke-name";
-  name.value = "Ada";
-  const box = page.createElement("checkbox");
-  box.id = "smoke-done";
-  form.append(name, box);
-  page.body.append(form);
+  const name = page.create("input", { id: "smoke-name", value: "Ada", "aria-label": "Name" });
+  const box = page.create({ kind: "checkbox", attributes: { id: "smoke-done" } });
+  const form = page.body.content.add("form", { style: "color: red" }, (it) => it.with([name, box]));
   try {
-    check(page.getElement("input", { id: "smoke-name" }) === name, "same element");
-    check(form.getElements("checkbox")[0] === box, "elements of a kind");
-    check(page.getElement("input#smoke-name") === name, "same element, by selector");
-    box.classList.add("smoke");
-    check(page.getElements("body > form checkbox.smoke")[0] === box, "elements of a selector");
-    box.setAttribute("title", "a, b");
-    const both = form.getElements('checkbox[title="a, b"], input');
+    check(page.get("input", { id: "smoke-name" }) === name, "same element");
+    check(form.getAll("checkbox")[0] === box, "elements of a kind");
+    check(page.get("input#smoke-name") === name, "same element, by selector");
+    box.classes.add("smoke");
+    check(page.getAll("body > form checkbox.smoke")[0] === box, "elements of a selector");
+    box.title = "a, b";
+    const both = form.getAll('checkbox[title="a, b"], input');
     check(both.length === 2 && both[0] === name && both[1] === box, "elements of two selectors");
     name.required = true;
     name.placeholder = "Your name";
-    check(name.getAttribute("required") === "", "a flag");
-    check(name.getAttribute("placeholder") === "Your name", "a text");
-    const filter = { classNames: ["smoke"], attributes: { title: "a, b", id: true } } as const;
-    check(form.getElements("checkbox", filter)[0] === box, "elements of a filter");
-    const rest = form.getElements('input:not(.smoke), checkbox[title^="b"]');
+    check(name.required && name.matches("input[required]"), "a flag");
+    check(name.matches('input[placeholder="Your name"]'), "a text");
+    check(name.aria.label === "Name" && form.style.get("color") === "red", "attributes and styles");
+    form.style.set({ color: "blue !important", margin: "1px" });
+    check(form.style.getAll().color === "blue !important", "an important style");
+    const filter = { classes: ["smoke"], attributes: { title: "a, b", id: true } } as const;
+    check(form.getAll("checkbox", filter)[0] === box, "elements of a filter");
+    const rest = form.getAll('input:not(.smoke), checkbox[title^="b"]');
     check(rest.length === 1 && rest[0] === name, "elements without a class");
-    checkThrows(() => page.getElements("form + li" as "li"), TypeError, "wrong selector");
-    checkThrows(() => page.getElement("li", { id: "smoke-none" }), Error, "missing element");
-    checkThrows(() => page.getElement("li", { id: "smoke-name" }), Error, "wrong kind");
+    checkThrows(() => page.getAll("form + li" as "li"), TypeError, "wrong selector");
+    checkThrows(() => page.get("li", { id: "smoke-none" }), Error, "missing element");
+    checkThrows(() => page.get("li", { id: "smoke-name" }), Error, "wrong kind");
 
     const log: string[] = [];
-    name.onFocus(() => log.push("focus"));
-    name.onBlur(() => log.push("blur"));
+    name.onFocused(() => log.push("focus"));
+    name.onUnfocused(() => log.push("blur"));
     name.focus();
-    name.blur();
+    name.unfocus();
     const init = { bubbles: true, cancelable: true };
     box.onClick(({ target }) => log.push(target === box ? "click" : "wrong target"));
-    page.onChange(() => log.push(box.checked ? "checked" : "unchecked"));
+    page.onValueChanged("checkbox", ({ checked }) => log.push(checked ? "checked" : "unchecked"));
     document?.getElementById("smoke-done").dispatchEvent(new PointerEvent("click", init));
     const listener = page.onKeyDown("Control+S", (event) => {
       log.push(event.key);
-      event.preventDefault();
+      event.skipBrowserAction();
     });
     const press = (): boolean | undefined =>
       document
@@ -74,24 +72,18 @@ function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): 
 
 async function checkSwap({ document }: IBrowserGlobals): Promise<void> {
   const page = createWebPageProvider().asNative().create();
-  const tasks = page.createElement("ul");
-  tasks.id = "smoke-tasks";
-  const search = page.createElement("input");
-  search.id = "smoke-search";
-  tasks.append(search);
-  page.body.append(tasks);
+  const search = page.create("input", { id: "smoke-search" });
+  const tasks = page.body.content.add("ul", { id: "smoke-tasks" }, (list) => list.with([search]));
   search.focus();
   let shown = tasks;
   try {
     const prepared = await tasks.prepareSwap((next) => {
-      const other = page.createElement("input");
-      other.id = "smoke-search";
-      next.append(other);
+      next.content.add("input", { id: "smoke-search" });
     });
-    check(page.getElement("ul#smoke-tasks") === tasks, "the old version, until the swap");
-    check(page.getElements("input#smoke-search").length === 1, "only one element with an id");
+    check(page.get("ul#smoke-tasks") === tasks, "the old version, until the swap");
+    check(page.getAll("input#smoke-search").length === 1, "only one element with an id");
     shown = prepared.swap();
-    check(page.getElement("ul#smoke-tasks") === shown && shown !== tasks, "the new version");
+    check(page.get("ul#smoke-tasks") === shown && shown !== tasks, "the new version");
     const isFocused = (): boolean =>
       document?.activeElement === document?.getElementById("smoke-search");
     // It moves after the next frame.

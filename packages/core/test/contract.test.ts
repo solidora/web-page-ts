@@ -2,12 +2,14 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createWebPageProvider as createDeterministic } from "../src/deterministic.ts";
 import {
   createWebPageProvider,
+  type IInputElement,
   type CreatableElementKind,
   type IElement,
   type InputType,
   type IOptionElement,
   type IWebPageProvider,
 } from "../src/index.ts";
+import { attributeOf, setAttribute } from "./raw.ts";
 import { recordFocus } from "./record-focus.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
 
@@ -76,38 +78,30 @@ const modes: readonly (readonly [string, () => IWebPageProvider])[] = [
         .asManual((manual) =>
           manual.withInitialBody((body) =>
             body
-              .withElement("h1", { id: "title", textContent: "Tasks", classNames: ["big", "blue"] })
-              .withElement("form", { id: "form" }, (form) =>
+              .with("h1", { id: "title", class: "big blue" }, (h1) => h1.withText("Tasks"))
+              .with("form", { id: "form" }, (form) =>
                 form
-                  .withElement("input", { id: "name", value: "Ada", disabled: true })
-                  .withElement("textarea", { id: "notes", textContent: "a\nb" })
-                  .withElement("checkbox", { id: "done", checked: true })
-                  .withElement("radio", {
-                    id: "red",
-                    value: "r",
-                    checked: true,
-                    attributes: { name: "color" },
-                  })
-                  .withElement("radio", { id: "blue", attributes: { name: "color" } })
-                  .withElement("select", { id: "country" }, (country) =>
+                  .with("input", { id: "name", value: "Ada", disabled: true })
+                  .with("textarea", { id: "notes" }, (one) => one.withText("a\nb"))
+                  .with("checkbox", { id: "done", checked: true })
+                  .with("radio", { id: "red", value: "r", checked: true, name: "color" })
+                  .with("radio", { id: "blue", name: "color" })
+                  .with("select", { id: "country" }, (country) =>
                     country
-                      .withElement("option", { value: "FR", textContent: "France" })
-                      .withElement("option", { id: "be", textContent: " Belgium " }),
+                      .with("option", { value: "FR" }, (option) => option.withText("France"))
+                      .with("option", { id: "be" }, (option) => option.withText(" Belgium ")),
                   )
-                  .withElement("button", { id: "save", textContent: "Save" }),
+                  .with("button", { id: "save" }, (one) => one.withText("Save")),
               )
-              .withElement("ul", { id: "tasks", textContent: "All:" }, (tasks) =>
+              .with("ul", { id: "tasks" }, (tasks) =>
                 tasks
-                  .withElement("li", { id: "one", textContent: "One" })
-                  .withElement("li", { id: "two", textContent: "Two ", classNames: ["x"] }, (two) =>
-                    two.withElement("b", { textContent: "bold" }),
+                  .withText("All:")
+                  .with("li", { id: "one" }, (li) => li.withText("One"))
+                  .with("li", { id: "two", class: "x" }, (two) =>
+                    two.withText("Two ").with("b", (b) => b.withText("bold")),
                   ),
               )
-              .withElement("a", {
-                id: "help",
-                textContent: "Help",
-                attributes: { HREF: "/help", tabindex: "0" },
-              }),
+              .with("a", { id: "help", href: "/help", tabindex: 0 }, (a) => a.withText("Help")),
           ),
         )
         .create(),
@@ -124,62 +118,60 @@ describe.each(modes)("%s page", (_, create) => {
 
   describe("finding elements", () => {
     it("finds an element by its id, always the same object", () => {
-      const save = page.getElement("button", { id: "save" });
+      const save = page.get("button#save");
       expect(save.kind).toBe("button");
       expect(save.id).toBe("save");
-      expect(page.getElement("button", { id: "save" })).toBe(save);
-      expect(page.getElements("button")).toEqual([save]);
+      expect(page.get("button#save")).toBe(save);
+      expect(page.getAll("button")).toEqual([save]);
     });
 
     it("says that an element is missing", () => {
-      expect(() => page.getElement("button", { id: "nope" })).toThrow(
-        'The page has no button with the id "nope"',
-      );
+      expect(() => page.get("button#nope")).toThrow('The page has no button with the id "nope"');
     });
 
     it("refuses another kind", () => {
-      expect(() => page.getElement("input", { id: "done" })).toThrow(
+      expect(() => page.get("input#done")).toThrow(
         'The element "done" is of the kind "checkbox", not "input"',
       );
     });
 
     it("refuses what is not a kind or an id", () => {
-      expect(() => page.getElement("buton" as "button", { id: "save" })).toThrow(
+      expect(() => page.get("buton" as "button", { id: "save" })).toThrow(
         new TypeError('There is no kind of element "buton"'),
       );
-      expect(() => page.getElements("svg" as "button")).toThrow(TypeError);
+      expect(() => page.getAll("svg" as "button")).toThrow(TypeError);
       expect(() => page.body.closest("script" as "button")).toThrow(TypeError);
-      expect(() => page.getElement("button", { id: "" })).toThrow(
+      expect(() => page.get("button", { id: "" })).toThrow(
         new TypeError('The id must be a string that isn\'t empty, not ""'),
       );
-      expect(() => page.getElement("button", "save" as never)).toThrow(
+      expect(() => page.get("button", "save" as never)).toThrow(
         new TypeError('What to find must be an object, not "save"'),
       );
-      expect(() => page.getElement("button", null as never)).toThrow(
+      expect(() => page.get("button", null as never)).toThrow(
         new TypeError("What to find must be an object, not null"),
       );
     });
 
     it("lists the elements of a kind in page order", () => {
       const ids = (kind: "input" | "checkbox" | "radio" | "li" | "table"): string[] =>
-        page.getElements(kind).map(({ id }) => id);
+        page.getAll(kind).map(({ id }) => id);
       expect(ids("input")).toEqual(["name"]);
       expect(ids("checkbox")).toEqual(["done"]);
       expect(ids("radio")).toEqual(["red", "blue"]);
       expect(ids("li")).toEqual(["one", "two"]);
       expect(ids("table")).toEqual([]);
-      expect(page.getElements("body")).toEqual([page.body]);
+      expect(page.getAll("body")).toEqual([page.body]);
     });
 
     it("lists only what an element contains", () => {
-      expect(page.getElement("ul", { id: "tasks" }).getElements("li")).toHaveLength(2);
-      expect(page.getElement("form", { id: "form" }).getElements("li")).toEqual([]);
+      expect(page.get("ul#tasks").getAll("li")).toHaveLength(2);
+      expect(page.get("form#form").getAll("li")).toEqual([]);
     });
 
     it("finds the nearest parent of a kind", () => {
-      const [bold] = page.getElements("b");
+      const [bold] = page.getAll("b");
       expect(bold.closest("b")).toBe(bold);
-      expect(bold.closest("li")).toBe(page.getElement("li", { id: "two" }));
+      expect(bold.closest("li")).toBe(page.get("li#two"));
       expect(bold.closest("body")).toBe(page.body);
       expect(bold.closest("form")).toBeUndefined();
     });
@@ -193,33 +185,37 @@ describe.each(modes)("%s page", (_, create) => {
         ["name", undefined],
       ] as const;
       for (const [id, type] of inputs) {
-        const input = page.createElement("input");
-        input.id = id;
-        if (type !== undefined) input.type = type;
-        page.body.append(input);
+        const input = page.create(type === undefined ? "input" : `input[type='${type}']`, { id });
+        page.body.content.add([input]);
       }
     };
 
     it("finds an input", () => {
       addInputs();
-      const age = page.getElement("input#age[type='number']");
-      expect(age).toBe(page.getElement("input#age"));
-      expect(page.getElement('input#age[type="number"]')).toBe(age);
-      expect(page.getElements("input[type='number']")).toEqual([age]);
-      expect(
-        page.getElements("input[type='date'], input[type='number']").map(({ id }) => id),
-      ).toEqual(["age", "birth"]);
+      const age = page.get("input#age[type='number']");
+      expect(() => page.get("input#age")).toThrow(
+        new Error(
+          'The element "age" is an input of the type "number": say it, with input[type=\'number\']',
+        ),
+      );
+      expect(page.get("input#birth")).toBe(page.get("input#birth[type='date']"));
+      expect(page.get('input#age[type="number"]')).toBe(age);
+      expect(page.getAll("input[type='number']")).toEqual([age]);
+      expect(page.getAll("input[type='date'], input[type='number']").map(({ id }) => id)).toEqual([
+        "age",
+        "birth",
+      ]);
     });
 
     it("refuses an input of another type", () => {
       addInputs();
-      expect(() => page.getElement("input#birth[type='number']")).toThrow(
+      expect(() => page.get("input#birth[type='number']")).toThrow(
         new Error('The element "birth" is an input of the type "date", not "number"'),
       );
-      expect(() => page.getElement("input#name[type='text']")).toThrow(
+      expect(() => page.get("input#name[type='text']")).toThrow(
         new Error('The element "name" is an input of the type undefined, not "text"'),
       );
-      expect(() => page.getElement("input#other[type='text']")).toThrow(
+      expect(() => page.get("input#other[type='text']")).toThrow(
         new Error('The page has no input with the id "other"'),
       );
     });
@@ -234,28 +230,28 @@ describe.each(modes)("%s page", (_, create) => {
       "li#age[type='number']",
       "form input#age[type='number']",
       "input[type='number']",
-    ])("isn't what getElement(%j) takes", (selector) => {
-      expect(() => page.getElement(selector as "input#a")).toThrow(
+    ])("isn't what get(%j) takes", (selector) => {
+      expect(() => page.get(selector as "input#a")).toThrow(
         new TypeError(
-          `getElement() takes one kind and one id, e.g. "input#name", not ${JSON.stringify(selector)}`,
+          `get() takes one kind and one id, e.g. "input#name", not ${JSON.stringify(selector)}`,
         ),
       );
     });
 
     it.each(["checkbox", "radio"])("isn't %s, which is a kind", (type) => {
       const error = new TypeError(`Use the kind "${type}", not the attribute type`);
-      expect(() => page.getElements(`input[type='${type}']` as "input")).toThrow(error);
-      expect(() => page.getElement(`input#a[type="${type}"]` as "input#a")).toThrow(error);
-      expect(page.getElements(`input[title='${type}']`)).toEqual([]);
-      expect(page.getElements(`input[type*='${type}']`)).toEqual([]);
-      expect(page.getElements(`input[type='${type}s'], input[type='a${type}']`)).toEqual([]);
+      expect(() => page.getAll(`input[type='${type}']` as "input")).toThrow(error);
+      expect(() => page.get(`input#a[type="${type}"]` as "input#a")).toThrow(error);
+      expect(page.getAll(`input[title='${type}']`)).toEqual([]);
+      expect(page.getAll(`input[type*='${type}']`)).toEqual([]);
+      expect(page.getAll(`input[type='${type}s'], input[type='a${type}']`)).toEqual([]);
     });
 
     it("creates an input", () => {
-      const age = page.createElement("input[type='number']");
-      expect([age.kind, age.type, age.getAttribute("type")]).toEqual(["input", "number", "number"]);
-      expect(page.createElement('input[type="date"]').type).toBe("date");
-      expect(page.createElement("input").getAttribute("type")).toBeUndefined();
+      const age = page.create("input[type='number']");
+      expect([age.kind, age.type, attributeOf(age, "type")]).toEqual(["input", "number", "number"]);
+      expect(page.create('input[type="date"]').type).toBe("date");
+      expect(attributeOf(page.create("input"), "type")).toBeUndefined();
     });
 
     it.each([
@@ -266,7 +262,7 @@ describe.each(modes)("%s page", (_, create) => {
       "li, input[type='number']",
       "button[type='reset']",
     ])("isn't what createElement(%j) takes", (kind) => {
-      expect(() => page.createElement(kind as "input")).toThrow(
+      expect(() => page.create(kind as "input")).toThrow(
         new TypeError(`There is no kind of element ${JSON.stringify(kind)}`),
       );
     });
@@ -278,27 +274,21 @@ describe.each(modes)("%s page", (_, create) => {
 
     /** `<div class="a"><div class="b"><p id="deep" class="c d"></p></div></div>`, on the page. */
     const appendNested = (): void => {
-      const [outer, inner, deep] = [
-        page.createElement("div"),
-        page.createElement("div"),
-        page.createElement("p"),
-      ];
-      outer.classList.add("a");
-      inner.classList.add("b");
-      deep.classList.add("c", "d");
+      const [outer, inner, deep] = [page.create("div"), page.create("div"), page.create("p")];
+      outer.classes.add("a");
+      inner.classes.add("b");
+      deep.classes.add("c", "d");
       deep.id = "deep";
-      inner.append(deep);
-      outer.append(inner);
-      page.body.append(outer);
+      inner.content.add([deep]);
+      outer.content.add([inner]);
+      page.body.content.add([outer]);
     };
 
     it("finds one element by its kind and its id", () => {
-      expect(page.getElement("button#save")).toBe(page.getElement("button", { id: "save" }));
-      expect(page.getElement("checkbox#done").checked).toBe(true);
-      expect(() => page.getElement("button#nope")).toThrow(
-        'The page has no button with the id "nope"',
-      );
-      expect(() => page.getElement("input#done")).toThrow(
+      expect(page.get("button#save")).toBe(page.get("button#save"));
+      expect(page.get("checkbox#done").checked).toBe(true);
+      expect(() => page.get("button#nope")).toThrow('The page has no button with the id "nope"');
+      expect(() => page.get("input#done")).toThrow(
         'The element "done" is of the kind "checkbox", not "input"',
       );
     });
@@ -313,146 +303,131 @@ describe.each(modes)("%s page", (_, create) => {
       "li#two:not(.y)",
       "li#one, li#two",
     ])("refuses %j for one element", (selector) => {
-      expect(() => page.getElement(selector as "li#two")).toThrow(
-        new TypeError(
-          `getElement() takes one kind and one id, e.g. "input#name", not "${selector}"`,
-        ),
+      expect(() => page.get(selector as "li#two")).toThrow(
+        new TypeError(`get() takes one kind and one id, e.g. "input#name", not "${selector}"`),
       );
     });
 
     it("lists by id and by classes", () => {
-      expect(idsOf(page.getElements("li#two"))).toEqual(["two"]);
-      expect(idsOf(page.getElements("li.x"))).toEqual(["two"]);
-      expect(idsOf(page.getElements("li#two.x"))).toEqual(["two"]);
-      expect(page.getElements("li#one.x")).toEqual([]);
-      expect(page.getElements("ul#two")).toEqual([]);
-      expect(idsOf(page.getElements("h1.blue.big"))).toEqual(["title"]);
-      expect(page.getElements("h1.blue.small")).toEqual([]);
+      expect(idsOf(page.getAll("li#two"))).toEqual(["two"]);
+      expect(idsOf(page.getAll("li.x"))).toEqual(["two"]);
+      expect(idsOf(page.getAll("li#two.x"))).toEqual(["two"]);
+      expect(page.getAll("li#one.x")).toEqual([]);
+      expect(page.getAll("ul#two")).toEqual([]);
+      expect(idsOf(page.getAll("h1.blue.big"))).toEqual(["title"]);
+      expect(page.getAll("h1.blue.small")).toEqual([]);
     });
 
     it("follows the classes and the ids", () => {
-      const one = page.getElement("li#one");
-      one.classList.add("x");
-      expect(idsOf(page.getElements("li.x"))).toEqual(["one", "two"]);
+      const one = page.get("li#one");
+      one.classes.add("x");
+      expect(idsOf(page.getAll("li.x"))).toEqual(["one", "two"]);
       one.id = "first";
-      expect(page.getElement("li#first")).toBe(one);
-      one.classList.remove("x");
-      expect(idsOf(page.getElements("li.x"))).toEqual(["two"]);
+      expect(page.get("li#first")).toBe(one);
+      one.classes.remove("x");
+      expect(idsOf(page.getAll("li.x"))).toEqual(["two"]);
     });
 
     it("lists what is inside, or directly inside", () => {
-      expect(page.getElements("ul#tasks b")).toHaveLength(1);
-      expect(page.getElements("ul#tasks > b")).toEqual([]);
-      expect(page.getElements("ul#tasks > li.x > b")).toHaveLength(1);
-      expect(page.getElements("form b")).toEqual([]);
-      expect(idsOf(page.getElements("body > ul li"))).toEqual(["one", "two"]);
-      expect(idsOf(page.getElements("form > radio"))).toEqual(["red", "blue"]);
-      expect(page.getElements("li li")).toEqual([]);
+      expect(page.getAll("ul#tasks b")).toHaveLength(1);
+      expect(page.getAll("ul#tasks > b")).toEqual([]);
+      expect(page.getAll("ul#tasks > li.x > b")).toHaveLength(1);
+      expect(page.getAll("form b")).toEqual([]);
+      expect(idsOf(page.getAll("body > ul li"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getAll("form > radio"))).toEqual(["red", "blue"]);
+      expect(page.getAll("li li")).toEqual([]);
     });
 
     it("lists by attribute", () => {
-      expect(idsOf(page.getElements("a[href]"))).toEqual(["help"]);
-      expect(idsOf(page.getElements('a[href="/help"][tabindex="0"]'))).toEqual(["help"]);
-      expect(idsOf(page.getElements('a[HREF="/help"]'))).toEqual(["help"]);
-      expect(page.getElements("a[title]")).toEqual([]);
-      expect(page.getElements('a[href="/HELP"]')).toEqual([]);
-      expect(page.getElements('a[href="/help"][tabindex="1"]')).toEqual([]);
-      expect(page.getElements('a[title=""]')).toEqual([]);
-      page.getElement("a#help").setAttribute("title", "");
-      expect(idsOf(page.getElements('a#help[title=""]'))).toEqual(["help"]);
-      expect(idsOf(page.getElements('radio[name="color"]'))).toEqual(["red", "blue"]);
-      expect(idsOf(page.getElements('ul#tasks > li.x[id="two"]'))).toEqual(["two"]);
+      expect(idsOf(page.getAll("a[href]"))).toEqual(["help"]);
+      expect(idsOf(page.getAll('a[href="/help"][tabindex="0"]'))).toEqual(["help"]);
+      expect(idsOf(page.getAll('a[HREF="/help"]'))).toEqual(["help"]);
+      expect(page.getAll("a[title]")).toEqual([]);
+      expect(page.getAll('a[href="/HELP"]')).toEqual([]);
+      expect(page.getAll('a[href="/help"][tabindex="1"]')).toEqual([]);
+      expect(page.getAll('a[title=""]')).toEqual([]);
+      setAttribute(page.get("a#help"), "title", "");
+      expect(idsOf(page.getAll('a#help[title=""]'))).toEqual(["help"]);
+      expect(idsOf(page.getAll('radio[name="color"]'))).toEqual(["red", "blue"]);
+      expect(idsOf(page.getAll('ul#tasks > li.x[id="two"]'))).toEqual(["two"]);
     });
 
     it("lists by a part of the value of an attribute", () => {
-      expect(idsOf(page.getElements('a[href^="/he"]'))).toEqual(["help"]);
-      expect(idsOf(page.getElements('a[href$="lp"]'))).toEqual(["help"]);
-      expect(idsOf(page.getElements('a[href*="el"][href^="/help"][href$="/help"]'))).toEqual([
-        "help",
-      ]);
-      expect(page.getElements('a[href^="el"]')).toEqual([]);
-      expect(page.getElements('a[href$="el"]')).toEqual([]);
-      expect(page.getElements('a[href*="le"]')).toEqual([]);
-      expect(page.getElements('a[title*="el"]')).toEqual([]);
+      expect(idsOf(page.getAll('a[href^="/he"]'))).toEqual(["help"]);
+      expect(idsOf(page.getAll('a[href$="lp"]'))).toEqual(["help"]);
+      expect(idsOf(page.getAll('a[href*="el"][href^="/help"][href$="/help"]'))).toEqual(["help"]);
+      expect(page.getAll('a[href^="el"]')).toEqual([]);
+      expect(page.getAll('a[href$="el"]')).toEqual([]);
+      expect(page.getAll('a[href*="le"]')).toEqual([]);
+      expect(page.getAll('a[title*="el"]')).toEqual([]);
     });
 
     it.each(["^", "$", "*"] as const)("finds nothing for an empty part with %s=", (operator) => {
-      page.getElement("a#help").setAttribute("title", "");
-      expect(page.getElements(`a[href${operator}=""]`)).toEqual([]);
-      expect(page.getElements(`a[title${operator}=""]`)).toEqual([]);
+      setAttribute(page.get("a#help"), "title", "");
+      expect(page.getAll(`a[href${operator}=""]`)).toEqual([]);
+      expect(page.getAll(`a[title${operator}=""]`)).toEqual([]);
     });
 
     it.each(["a b", "a > b, c", "][x]", "#a.b", "it's", "é", "="])(
       "accepts the value %j of an attribute",
       (value) => {
-        const [one, two] = page.getElements("li");
-        one.setAttribute("title", value);
-        two.setAttribute("title", `${value}!`);
-        expect(page.getElements(`li[title="${value}"]`)).toEqual([one]);
-        expect(page.getElements(`b, ul li[title="${value}"][id]`)).toEqual([
-          one,
-          ...page.getElements("b"),
-        ]);
+        const [one, two] = page.getAll("li");
+        setAttribute(one, "title", value);
+        setAttribute(two, "title", `${value}!`);
+        expect(page.getAll(`li[title="${value}"]`)).toEqual([one]);
+        expect(page.getAll(`b, ul li[title="${value}"][id]`)).toEqual([one, ...page.getAll("b")]);
       },
     );
 
     it("lists what doesn't have a class or an attribute", () => {
-      expect(idsOf(page.getElements("li:not(.x)"))).toEqual(["one"]);
-      expect(idsOf(page.getElements("li:not(.y)"))).toEqual(["one", "two"]);
-      expect(idsOf(page.getElements("li.x:not(.y):not([title])"))).toEqual(["two"]);
-      expect(page.getElements("li:not(.y):not(.x):not([id])")).toEqual([]);
-      expect(page.getElements("li:not(.x):not([id])")).toEqual([]);
-      expect(idsOf(page.getElements('li[id]:not([id="two"])'))).toEqual(["one"]);
-      expect(idsOf(page.getElements('li:not([id^="o"])'))).toEqual(["two"]);
-      expect(idsOf(page.getElements('li:not([title=")"])'))).toEqual(["one", "two"]);
-      expect(page.getElements("ul:not(.x) > li")).toHaveLength(2);
-      expect(page.getElements("ul:not([id]) > li")).toEqual([]);
-      expect(idsOf(page.getElements("h1:not(.big), li:not(.x)"))).toEqual(["one"]);
+      expect(idsOf(page.getAll("li:not(.x)"))).toEqual(["one"]);
+      expect(idsOf(page.getAll("li:not(.y)"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getAll("li.x:not(.y):not([title])"))).toEqual(["two"]);
+      expect(page.getAll("li:not(.y):not(.x):not([id])")).toEqual([]);
+      expect(page.getAll("li:not(.x):not([id])")).toEqual([]);
+      expect(idsOf(page.getAll('li[id]:not([id="two"])'))).toEqual(["one"]);
+      expect(idsOf(page.getAll('li:not([id^="o"])'))).toEqual(["two"]);
+      expect(idsOf(page.getAll('li:not([title=")"])'))).toEqual(["one", "two"]);
+      expect(page.getAll("ul:not(.x) > li")).toHaveLength(2);
+      expect(page.getAll("ul:not([id]) > li")).toEqual([]);
+      expect(idsOf(page.getAll("h1:not(.big), li:not(.x)"))).toEqual(["one"]);
     });
 
     it("lists what several selectors find, once and in page order", () => {
-      expect(idsOf(page.getElements("li, h1, textarea"))).toEqual(["title", "notes", "one", "two"]);
-      expect(idsOf(page.getElements("li#two, li#one, li.x"))).toEqual(["one", "two"]);
-      expect(idsOf(page.getElements("radio, input, checkbox"))).toEqual([
-        "name",
-        "done",
-        "red",
-        "blue",
-      ]);
-      expect(idsOf(page.getElements("form > button, ul > button, ul > li.x"))).toEqual([
-        "save",
-        "two",
-      ]);
-      expect(page.getElements("body, table")).toEqual([page.body]);
-      expect(idsOf(page.getElement("ul#tasks").getElements("ul, li, h1"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getAll("li, h1, textarea"))).toEqual(["title", "notes", "one", "two"]);
+      expect(idsOf(page.getAll("li#two, li#one, li.x"))).toEqual(["one", "two"]);
+      expect(idsOf(page.getAll("radio, input, checkbox"))).toEqual(["name", "done", "red", "blue"]);
+      expect(idsOf(page.getAll("form > button, ul > button, ul > li.x"))).toEqual(["save", "two"]);
+      expect(page.getAll("body, table")).toEqual([page.body]);
+      expect(idsOf(page.get("ul#tasks").getAll("ul, li, h1"))).toEqual(["one", "two"]);
     });
 
     it("tries every parent", () => {
       appendNested();
-      expect(idsOf(page.getElements("div.a p.c"))).toEqual(["deep"]);
-      expect(idsOf(page.getElements("div.a > div p.d.c"))).toEqual(["deep"]);
-      expect(idsOf(page.getElements("div div > p"))).toEqual(["deep"]);
-      expect(page.getElements("div.a > p")).toEqual([]);
-      expect(page.getElements("div.b div p")).toEqual([]);
-      expect(page.getElements("div div div p")).toEqual([]);
+      expect(idsOf(page.getAll("div.a p.c"))).toEqual(["deep"]);
+      expect(idsOf(page.getAll("div.a > div p.d.c"))).toEqual(["deep"]);
+      expect(idsOf(page.getAll("div div > p"))).toEqual(["deep"]);
+      expect(page.getAll("div.a > p")).toEqual([]);
+      expect(page.getAll("div.b div p")).toEqual([]);
+      expect(page.getAll("div div div p")).toEqual([]);
     });
 
     it("lists only what an element contains, whose parents count too", () => {
-      const tasks = page.getElement("ul#tasks");
-      expect(idsOf(tasks.getElements("li.x"))).toEqual(["two"]);
-      expect(idsOf(tasks.getElements("body > ul > li"))).toEqual(["one", "two"]);
-      expect(tasks.getElements("ul#tasks")).toEqual([]);
-      expect(page.getElement("form#form").getElements("li.x")).toEqual([]);
+      const tasks = page.get("ul#tasks");
+      expect(idsOf(tasks.getAll("li.x"))).toEqual(["two"]);
+      expect(idsOf(tasks.getAll("body > ul > li"))).toEqual(["one", "two"]);
+      expect(tasks.getAll("ul#tasks")).toEqual([]);
+      expect(page.get("form#form").getAll("li.x")).toEqual([]);
     });
 
     it.each(["é", "a_b", "-a", "--a", "_", "a-1", "日本"])("accepts the name %j", (name) => {
-      const div = page.createElement("div");
+      const div = page.create("div");
       div.id = name;
-      div.classList.add(name);
-      page.body.append(div);
-      expect(page.getElement(`div#${name}`)).toBe(div);
-      expect(page.getElements(`div.${name}`)).toEqual([div]);
-      expect(page.getElements(`div#${name}.${name}`)).toEqual([div]);
+      div.classes.add(name);
+      page.body.content.add([div]);
+      expect(page.get(`div#${name}`)).toBe(div);
+      expect(page.getAll(`div.${name}`)).toEqual([div]);
+      expect(page.getAll(`div#${name}.${name}`)).toEqual([div]);
     });
 
     it.each([
@@ -549,151 +524,126 @@ describe.each(modes)("%s page", (_, create) => {
       const error = new TypeError(
         `A selector must be made of kinds, ids, classes and attributes, e.g. "ul#tasks > li.done", not ${value}`,
       );
-      expect(() => page.getElements(selector as "li")).toThrow(error);
-      expect(() => page.getElement(selector as "li#one")).toThrow(error);
+      expect(() => page.getAll(selector as "li")).toThrow(error);
+      expect(() => page.get(selector as "li#one")).toThrow(error);
     });
 
     it("lists by classes, even those that a selector can't have", () => {
-      const two = page.getElement("li#two");
-      two.classList.add("md:flex", "w-1/2");
-      expect(page.getElements("li", { classNames: ["md:flex"] })).toEqual([two]);
-      expect(page.getElements("li", { classNames: ["w-1/2", "x"] })).toEqual([two]);
-      expect(page.getElements("li", { classNames: ["x", "y"] })).toEqual([]);
-      expect(page.getElements("ul", { classNames: ["x"] })).toEqual([]);
-      expect(idsOf(page.getElements("li", { classNames: [] }))).toEqual(["one", "two"]);
+      const two = page.get("li#two");
+      two.classes.add("md:flex", "w-1/2");
+      expect(page.getAll("li", { classes: ["md:flex"] })).toEqual([two]);
+      expect(page.getAll("li", { classes: ["w-1/2", "x"] })).toEqual([two]);
+      expect(page.getAll("li", { classes: ["x", "y"] })).toEqual([]);
+      expect(page.getAll("ul", { classes: ["x"] })).toEqual([]);
+      expect(idsOf(page.getAll("li", { classes: [] }))).toEqual(["one", "two"]);
     });
 
     it("lists by attributes, with a value or any", () => {
-      const [one, two] = page.getElements("li");
-      one.setAttribute("title", 'Say "hi"\\\n');
-      two.setAttribute("title", "");
-      two.setAttribute("lang", "true");
-      expect(page.getElements("li", { attributes: { title: 'Say "hi"\\\n' } })).toEqual([one]);
-      expect(page.getElements("li", { attributes: { title: true } })).toEqual([one, two]);
-      expect(page.getElements("li", { attributes: { TITLE: "" } })).toEqual([two]);
-      expect(page.getElements("li", { attributes: { title: true, lang: "true" } })).toEqual([two]);
-      expect(page.getElements("li", { attributes: { title: true, lang: "fr" } })).toEqual([]);
-      expect(page.getElements("li", { attributes: { dir: true } })).toEqual([]);
-      expect(page.getElements("checkbox", { attributes: { checked: true } })).toHaveLength(1);
+      const [one, two] = page.getAll("li");
+      setAttribute(one, "title", 'Say "hi"\\\n');
+      setAttribute(two, "title", "");
+      setAttribute(two, "lang", "true");
+      expect(page.getAll("li", { attributes: { title: 'Say "hi"\\\n' } })).toEqual([one]);
+      expect(page.getAll("li", { attributes: { title: true } })).toEqual([one, two]);
+      expect(page.getAll("li", { attributes: { TITLE: "" } })).toEqual([two]);
+      expect(page.getAll("li", { attributes: { title: true, lang: "true" } })).toEqual([two]);
+      expect(page.getAll("li", { attributes: { title: true, lang: "fr" } })).toEqual([]);
+      expect(page.getAll("li", { attributes: { dir: true } })).toEqual([]);
+      expect(page.getAll("checkbox", { attributes: { checked: true } })).toHaveLength(1);
     });
 
     it("lists by classes and attributes, inside of an element", () => {
-      const filter = { classNames: ["x"], attributes: { id: "two" } };
-      expect(idsOf(page.getElement("ul#tasks").getElements("li", filter))).toEqual(["two"]);
-      expect(page.getElement("form#form").getElements("li", filter)).toEqual([]);
-      expect(idsOf(page.getElements("li", {}))).toEqual(["one", "two"]);
-      expect(idsOf(page.getElements("li", undefined))).toEqual(["one", "two"]);
+      const filter = { classes: ["x"], attributes: { id: "two" } };
+      expect(idsOf(page.get("ul#tasks").getAll("li", filter))).toEqual(["two"]);
+      expect(page.get("form#form").getAll("li", filter)).toEqual([]);
+      expect(idsOf(page.getAll("li", {}))).toEqual(["one", "two"]);
+      expect(idsOf(page.getAll("li", undefined))).toEqual(["one", "two"]);
     });
 
     it("refuses a wrong filter", () => {
       const refuse = (filter: unknown, message: string): void =>
-        expect(() => page.getElements("li", filter as object)).toThrow(new TypeError(message));
+        expect(() => page.getAll("li", filter as object)).toThrow(new TypeError(message));
       refuse(null, "The filter must be an object, not null");
-      refuse({ classNames: ["a b"] }, 'A class must be a string without spaces, not "a b"');
+      refuse({ classes: ["a b"] }, 'A class must be a string without spaces, not "a b"');
       refuse({ attributes: { title: false } }, "The attribute title must be a string, not false");
       refuse(
         { attributes: { "": true } },
         'The name of an attribute must be a string that isn\'t empty, not ""',
       );
-      expect(() => page.getElements("li.x" as "li", {})).toThrow(
+      expect(() => page.getAll("li.x" as "li", {})).toThrow(
         new TypeError('There is no kind of element "li.x"'),
       );
     });
 
     it("refuses an unknown kind in any part", () => {
       const error = new TypeError('There is no kind of element "lli"');
-      expect(() => page.getElements("ul lli.x" as "li")).toThrow(error);
-      expect(() => page.getElements("lli > b" as "li")).toThrow(error);
-      expect(() => page.getElements("li, lli" as "li")).toThrow(error);
-      expect(() => page.getElement("lli#one" as "li#one")).toThrow(error);
+      expect(() => page.getAll("ul lli.x" as "li")).toThrow(error);
+      expect(() => page.getAll("lli > b" as "li")).toThrow(error);
+      expect(() => page.getAll("li, lli" as "li")).toThrow(error);
+      expect(() => page.get("lli#one" as "li#one")).toThrow(error);
     });
   });
 
   describe("reading and changing elements", () => {
     it("reads and replaces the text", () => {
-      const tasks = page.getElement("ul", { id: "tasks" });
-      const one = page.getElement("li", { id: "one" });
-      expect(tasks.textContent).toBe("All:OneTwo bold");
-      tasks.textContent = "None";
-      expect(tasks.textContent).toBe("None");
-      expect(tasks.getElements("li")).toEqual([]);
+      const tasks = page.get("ul#tasks");
+      const one = page.get("li#one");
+      expect(tasks.content.text).toBe("All:OneTwo bold");
+      tasks.content.text = "None";
+      expect(tasks.content.text).toBe("None");
+      expect(tasks.getAll("li")).toEqual([]);
       expect(one.closest("ul")).toBeUndefined();
-      tasks.textContent = "";
-      expect(tasks.textContent).toBe("");
+      tasks.content.text = "";
+      expect(tasks.content.text).toBe("");
     });
 
     it("changes the id", () => {
-      const save = page.getElement("button", { id: "save" });
+      const save = page.get("button#save");
       save.id = "send";
-      expect(page.getElement("button", { id: "send" })).toBe(save);
-      expect(() => page.getElement("button", { id: "save" })).toThrow(/^The page has no button/);
-      expect(page.getElements("b")[0].id).toBe("");
-    });
-
-    it("reads and changes attributes, whatever the case of their name", () => {
-      const help = page.getElement("a", { id: "help" });
-      expect(help.getAttribute("HREF")).toBe("/help");
-      expect(help.getAttribute("title")).toBeUndefined();
-      help.setAttribute("Title", "Help me");
-      expect(help.getAttribute("title")).toBe("Help me");
-      help.removeAttribute("TITLE");
-      expect(help.getAttribute("title")).toBeUndefined();
-    });
-
-    it("keeps the kind of an input", () => {
-      const name = page.getElement("input", { id: "name" });
-      const done = page.getElement("checkbox", { id: "done" });
-      name.setAttribute("type", "email");
-      expect(name.getAttribute("type")).toBe("email");
-      name.removeAttribute("type");
-      done.setAttribute("TYPE", "CheckBox");
-      const error = new TypeError("The type of this checkbox can't change: create another element");
-      expect(() => done.setAttribute("Type", "text")).toThrow(error);
-      expect(() => done.removeAttribute("type")).toThrow(error);
-      expect(() => name.setAttribute("type", "radio")).toThrow(TypeError);
-      page.getElement("button", { id: "save" }).setAttribute("type", "radio");
-      expect(page.getElement("checkbox", { id: "done" })).toBe(done);
+      expect(page.get("button#send")).toBe(save);
+      expect(() => page.get("button#save")).toThrow(/^The page has no button/);
+      expect(page.getAll("b")[0].id).toBe("");
     });
 
     it("reads and changes classes", () => {
-      const { classList } = page.getElement("h1", { id: "title" });
-      expect(classList.contains("blue")).toBe(true);
-      expect(classList.contains("")).toBe(false);
-      classList.add("new", "big");
-      classList.remove("blue", "none");
-      const title = page.getElement("h1", { id: "title" });
-      expect(title.getAttribute("class")).toBe("big new");
-      expect(classList.toggle("new")).toBe(false);
-      expect(classList.toggle("new")).toBe(true);
-      expect(classList.toggle("new", true)).toBe(true);
-      expect(classList.toggle("other", false)).toBe(false);
-      expect(title.getAttribute("class")).toBe("big new");
-      classList.remove("big", "new");
-      expect(title.getAttribute("class")).toBe("");
+      const { classes } = page.get("h1#title");
+      expect(classes.has("blue")).toBe(true);
+      expect(classes.has("")).toBe(false);
+      classes.add("new", "big");
+      classes.remove("blue", "none");
+      const title = page.get("h1#title");
+      expect(attributeOf(title, "class")).toBe("big new");
+      expect(classes.toggle("new")).toBe(false);
+      expect(classes.toggle("new")).toBe(true);
+      expect(classes.toggle("new", true)).toBe(true);
+      expect(classes.toggle("other", false)).toBe(false);
+      expect(attributeOf(title, "class")).toBe("big new");
+      classes.remove("big", "new");
+      expect(attributeOf(title, "class")).toBe("");
     });
 
     it("doesn't add an empty class attribute, and refuses a class with a space", () => {
-      const save = page.getElement("button", { id: "save" });
-      save.classList.remove("none");
-      expect(save.getAttribute("class")).toBeUndefined();
-      expect(() => save.classList.add("ok", "a b")).toThrow(
+      const save = page.get("button#save");
+      save.classes.remove("none");
+      expect(attributeOf(save, "class")).toBeUndefined();
+      expect(() => save.classes.add("ok", "a b")).toThrow(
         new TypeError('A class must be a string without spaces, not "a b"'),
       );
-      expect(() => save.classList.toggle("")).toThrow(TypeError);
-      expect(() => save.classList.add(1 as never)).toThrow(TypeError);
-      expect(save.getAttribute("class")).toBeUndefined();
-      save.classList.add("ok");
-      expect(save.getAttribute("class")).toBe("ok");
+      expect(() => save.classes.toggle("")).toThrow(TypeError);
+      expect(() => save.classes.add(1 as never)).toThrow(TypeError);
+      expect(attributeOf(save, "class")).toBeUndefined();
+      save.classes.add("ok");
+      expect(attributeOf(save, "class")).toBe("ok");
     });
 
     it("disables and enables", () => {
-      const name = page.getElement("input", { id: "name" });
-      const save = page.getElement("button", { id: "save" });
+      const name = page.get("input#name");
+      const save = page.get("button#save");
       expect([name.disabled, save.disabled]).toEqual([true, false]);
       name.disabled = false;
       save.disabled = true;
       expect([name.disabled, save.disabled]).toEqual([false, true]);
-      expect(save.getAttribute("disabled")).toBe("");
+      expect(attributeOf(save, "disabled")).toBe("");
     });
 
     it.each([
@@ -738,16 +688,16 @@ describe.each(modes)("%s page", (_, create) => {
       ["p", "accessKey", "accesskey"],
       ["label", "htmlFor", "for"],
     ] as const)("reads and changes the text of %s.%s", (kind, property, attribute) => {
-      const element = page.createElement(kind) as IElement & Record<typeof property, string>;
+      const element = page.create(kind) as IElement & Record<typeof property, string>;
       expect(element[property]).toBe("");
-      element.setAttribute(attribute, "/a b");
+      setAttribute(element, attribute, "/a b");
       expect(element[property]).toBe("/a b");
       element[property] = "é";
-      expect(element.getAttribute(attribute)).toBe("é");
+      expect(attributeOf(element, attribute)).toBe("é");
       element[property] = "";
-      expect(element.getAttribute(attribute)).toBe("");
+      expect(attributeOf(element, attribute)).toBe("");
       expect(() => (element[property] = 1 as never)).toThrow(
-        new TypeError(`The ${property} must be a string, not 1`),
+        new TypeError(`The ${property} must be a string or undefined, not 1`),
       );
     });
 
@@ -783,60 +733,61 @@ describe.each(modes)("%s page", (_, create) => {
       ["p", "hidden", "hidden"],
       ["p", "inert", "inert"],
     ] as const)("sets and unsets %s.%s", (kind, property, attribute) => {
-      const element = page.createElement(kind) as IElement & Record<typeof property, boolean>;
+      const element = page.create(kind) as IElement & Record<typeof property, boolean>;
       expect(element[property]).toBe(false);
       element[property] = true;
       expect(element[property]).toBe(true);
-      expect(element.getAttribute(attribute)).toBe("");
+      expect(attributeOf(element, attribute)).toBe("");
       element[property] = false;
       expect(element[property]).toBe(false);
-      expect(element.getAttribute(attribute)).toBeUndefined();
-      element.setAttribute(attribute, "false");
+      expect(attributeOf(element, attribute)).toBeUndefined();
+      setAttribute(element, attribute, "false");
       expect(element[property]).toBe(true);
     });
 
-    type AnyAria = IElement & Record<string, unknown>;
+    type AnyAria = Record<string, unknown>;
+    const ariaOf = (element: IElement): AnyAria => element.aria as unknown as AnyAria;
 
     /** What reading the property gives for each text of the attribute. */
     const readAll = (property: string, attribute: string, texts: readonly string[]): unknown[] => {
-      const element = page.createElement("li") as AnyAria;
+      const element = page.create("li");
       return texts.map((text) => {
-        element.setAttribute(attribute, text);
-        return element[property];
+        setAttribute(element, attribute, text);
+        return ariaOf(element)[property];
       });
     };
 
     /** What the attribute is once the property is set to each value. */
     const writeAll = (property: string, attribute: string, values: readonly unknown[]) => {
-      const element = page.createElement("li") as AnyAria;
+      const element = page.create("li");
       return values.map((value) => {
-        element[property] = value;
-        return element.getAttribute(attribute);
+        ariaOf(element)[property] = value;
+        return attributeOf(element, attribute);
       });
     };
 
     const errorOf = (property: string, value: unknown) => () =>
-      ((page.createElement("li") as AnyAria)[property] = value);
+      (ariaOf(page.create("li"))[property] = value);
 
     it.each([
-      ["ariaAtomic", "aria-atomic", []],
-      ["ariaBusy", "aria-busy", []],
-      ["ariaChecked", "aria-checked", ["mixed"]],
-      ["ariaCurrent", "aria-current", ["page", "step", "location", "date", "time"]],
-      ["ariaDisabled", "aria-disabled", []],
-      ["ariaExpanded", "aria-expanded", []],
-      ["ariaHasPopup", "aria-haspopup", ["menu", "listbox", "tree", "grid", "dialog"]],
-      ["ariaHidden", "aria-hidden", []],
-      ["ariaInvalid", "aria-invalid", ["grammar", "spelling"]],
-      ["ariaModal", "aria-modal", []],
-      ["ariaMultiLine", "aria-multiline", []],
-      ["ariaMultiSelectable", "aria-multiselectable", []],
-      ["ariaPressed", "aria-pressed", ["mixed"]],
-      ["ariaReadOnly", "aria-readonly", []],
-      ["ariaRequired", "aria-required", []],
-      ["ariaSelected", "aria-selected", []],
+      ["atomic", "aria-atomic", []],
+      ["busy", "aria-busy", []],
+      ["checked", "aria-checked", ["mixed"]],
+      ["current", "aria-current", ["page", "step", "location", "date", "time"]],
+      ["disabled", "aria-disabled", []],
+      ["expanded", "aria-expanded", []],
+      ["hasPopup", "aria-haspopup", ["menu", "listbox", "tree", "grid", "dialog"]],
+      ["hidden", "aria-hidden", []],
+      ["invalid", "aria-invalid", ["grammar", "spelling"]],
+      ["modal", "aria-modal", []],
+      ["multiLine", "aria-multiline", []],
+      ["multiSelectable", "aria-multiselectable", []],
+      ["pressed", "aria-pressed", ["mixed"]],
+      ["readOnly", "aria-readonly", []],
+      ["required", "aria-required", []],
+      ["selected", "aria-selected", []],
     ])("has the boolean %s", (property, attribute, choices) => {
-      expect((page.createElement("li") as AnyAria)[property]).toBe(false);
+      expect(ariaOf(page.create("li"))[property]).toBe(false);
       expect(readAll(property, attribute, ["true", "TRUE", "false", "", "undefined"])).toEqual([
         true,
         true,
@@ -845,34 +796,38 @@ describe.each(modes)("%s page", (_, create) => {
         false,
       ]);
       expect(readAll(property, attribute, choices)).toEqual(choices);
-      const isOpen = ["ariaCurrent", "ariaInvalid"].includes(property);
+      const isOpen = ["current", "invalid"].includes(property);
       expect(readAll(property, attribute, ["other", "FALSE"])).toEqual([isOpen, false]);
       expect(writeAll(property, attribute, [true, false, ...choices])).toEqual([
         "true",
         "false",
         ...choices,
       ]);
-      const expected = ["true", "false", ...choices.map((choice) => `"${choice}"`)].join(", ");
+      const expected = [
+        "true",
+        "false",
+        ...choices.map((choice) => `"${choice}"`),
+        "undefined",
+      ].join(", ");
       for (const [value, text] of [
         ["other", '"other"'],
         ["true", '"true"'],
-        [undefined, "undefined"],
         [1, "1"],
       ]) {
         expect(errorOf(property as string, value)).toThrow(
-          new TypeError(`The ${property} must be one of ${expected}, not ${text}`),
+          new TypeError(`The aria.${property} must be one of ${expected}, not ${text}`),
         );
       }
     });
 
     it.each([
-      ["ariaAutoComplete", "aria-autocomplete", ["inline", "list", "both", "none"]],
-      ["ariaLive", "aria-live", ["assertive", "polite", "off"]],
-      ["ariaOrientation", "aria-orientation", ["horizontal", "vertical"]],
-      ["ariaRelevant", "aria-relevant", ["additions", "removals", "text", "all", "additions text"]],
-      ["ariaSort", "aria-sort", ["ascending", "descending", "none", "other"]],
+      ["autoComplete", "aria-autocomplete", ["inline", "list", "both", "none"]],
+      ["live", "aria-live", ["assertive", "polite", "off"]],
+      ["orientation", "aria-orientation", ["horizontal", "vertical"]],
+      ["relevant", "aria-relevant", ["additions", "removals", "text", "all", "additions text"]],
+      ["sort", "aria-sort", ["ascending", "descending", "none", "other"]],
     ])("has the choices of %s", (property, attribute, choices) => {
-      expect((page.createElement("li") as AnyAria)[property]).toBeUndefined();
+      expect(ariaOf(page.create("li"))[property]).toBeUndefined();
       expect(readAll(property, attribute, choices)).toEqual(choices);
       expect(readAll(property, attribute, [choices[0].toUpperCase(), "wrong", ""])).toEqual([
         choices[0],
@@ -883,25 +838,25 @@ describe.each(modes)("%s page", (_, create) => {
       expect(writeAll(property, attribute, values)).toEqual(values);
       const expected = choices.map((choice) => `"${choice}"`).join(", ");
       expect(errorOf(property, true)).toThrow(
-        new TypeError(`The ${property} must be one of ${expected}, undefined, not true`),
+        new TypeError(`The aria.${property} must be one of ${expected}, undefined, not true`),
       );
     });
 
     it.each([
-      ["ariaColCount", "aria-colcount", false],
-      ["ariaColIndex", "aria-colindex", false],
-      ["ariaColSpan", "aria-colspan", false],
-      ["ariaLevel", "aria-level", false],
-      ["ariaPosInSet", "aria-posinset", false],
-      ["ariaRowCount", "aria-rowcount", false],
-      ["ariaRowIndex", "aria-rowindex", false],
-      ["ariaRowSpan", "aria-rowspan", false],
-      ["ariaSetSize", "aria-setsize", false],
-      ["ariaValueMax", "aria-valuemax", true],
-      ["ariaValueMin", "aria-valuemin", true],
-      ["ariaValueNow", "aria-valuenow", true],
+      ["colCount", "aria-colcount", false],
+      ["colIndex", "aria-colindex", false],
+      ["colSpan", "aria-colspan", false],
+      ["level", "aria-level", false],
+      ["posInSet", "aria-posinset", false],
+      ["rowCount", "aria-rowcount", false],
+      ["rowIndex", "aria-rowindex", false],
+      ["rowSpan", "aria-rowspan", false],
+      ["setSize", "aria-setsize", false],
+      ["valueMax", "aria-valuemax", true],
+      ["valueMin", "aria-valuemin", true],
+      ["valueNow", "aria-valuenow", true],
     ])("has the number %s", (property, attribute, hasDecimals) => {
-      expect((page.createElement("li") as AnyAria)[property]).toBeUndefined();
+      expect(ariaOf(page.create("li"))[property]).toBeUndefined();
       expect(readAll(property, attribute, ["2", " 0 ", "-1", "", " ", "x", "1.5"])).toEqual([
         2,
         0,
@@ -918,34 +873,35 @@ describe.each(modes)("%s page", (_, create) => {
         [Number.NaN, "NaN"],
       ]) {
         expect(errorOf(property as string, value)).toThrow(
-          new TypeError(`The ${property} must be ${expected} or undefined, not ${text}`),
+          new TypeError(`The aria.${property} must be ${expected} or undefined, not ${text}`),
         );
       }
       if (!hasDecimals) expect(errorOf(property, 1.5)).toThrow(TypeError);
     });
 
     it.each([
-      ["ariaBrailleLabel", "aria-braillelabel"],
-      ["ariaBrailleRoleDescription", "aria-brailleroledescription"],
-      ["ariaColIndexText", "aria-colindextext"],
-      ["ariaDescription", "aria-description"],
-      ["ariaKeyShortcuts", "aria-keyshortcuts"],
-      ["ariaLabel", "aria-label"],
-      ["ariaPlaceholder", "aria-placeholder"],
-      ["ariaRoleDescription", "aria-roledescription"],
-      ["ariaRowIndexText", "aria-rowindextext"],
-      ["ariaValueText", "aria-valuetext"],
+      ["brailleLabel", "aria-braillelabel"],
+      ["brailleRoleDescription", "aria-brailleroledescription"],
+      ["colIndexText", "aria-colindextext"],
+      ["description", "aria-description"],
+      ["keyShortcuts", "aria-keyshortcuts"],
+      ["label", "aria-label"],
+      ["placeholder", "aria-placeholder"],
+      ["roleDescription", "aria-roledescription"],
+      ["rowIndexText", "aria-rowindextext"],
+      ["valueText", "aria-valuetext"],
     ])("has the text %s", (property, attribute) => {
-      expect((page.createElement("li") as AnyAria)[property]).toBe("");
+      expect(ariaOf(page.create("li"))[property]).toBe("");
       expect(readAll(property, attribute, ["É x", ""])).toEqual(["É x", ""]);
       expect(writeAll(property, attribute, ["a", ""])).toEqual(["a", ""]);
-      expect(errorOf(property, undefined)).toThrow(
-        new TypeError(`The ${property} must be a string, not undefined`),
+      expect(writeAll(property, attribute, [undefined])).toEqual([undefined]);
+      expect(errorOf(property, 1)).toThrow(
+        new TypeError(`The aria.${property} must be a string or undefined, not 1`),
       );
     });
 
     it("has every role of the standard", () => {
-      expect(page.createElement("li").role).toBeUndefined();
+      expect(page.create("li").aria.role).toBeUndefined();
       expect(readAll("role", "role", ROLES)).toEqual(ROLES);
       expect(writeAll("role", "role", ROLES)).toEqual(ROLES);
       expect(readAll("role", "role", ["Menu", "none presentation", "x"])).toEqual([
@@ -955,33 +911,33 @@ describe.each(modes)("%s page", (_, create) => {
       ]);
       expect(writeAll("role", "role", ["tab", undefined])).toEqual(["tab", undefined]);
       expect(errorOf("role", "x")).toThrow(
-        new TypeError('The role must be a role of the ARIA standard or undefined, not "x"'),
+        new TypeError('The aria.role must be a role of the ARIA standard or undefined, not "x"'),
       );
     });
 
     /** The same as the functions above, for the attributes of one kind. */
     const readOf = (kind: CreatableElementKind, property: string, texts: readonly string[]) => {
-      const element = page.createElement(kind) as AnyAria;
+      const element = page.create(kind) as IElement & AnyAria;
       const missing = element[property];
       return [
         missing,
         ...texts.map((text) => {
-          element.setAttribute(property.toLowerCase(), text);
+          setAttribute(element, property.toLowerCase(), text);
           return element[property];
         }),
       ];
     };
 
     const writeOf = (kind: CreatableElementKind, property: string, values: readonly unknown[]) => {
-      const element = page.createElement(kind) as AnyAria;
+      const element = page.create(kind) as IElement & AnyAria;
       return values.map((value) => {
         element[property] = value;
-        return element.getAttribute(property.toLowerCase());
+        return attributeOf(element, property.toLowerCase());
       });
     };
 
     const errorFor = (kind: CreatableElementKind, property: string, value: unknown) => () =>
-      ((page.createElement(kind) as AnyAria)[property] = value);
+      ((page.create(kind) as IElement & AnyAria)[property] = value);
 
     it.each([
       [
@@ -1145,19 +1101,19 @@ describe.each(modes)("%s page", (_, create) => {
 
     describe.each(["min", "max"] as const)("the %s of an input", (property) => {
       const limitsOf = (type: InputType | undefined, texts: readonly string[]): unknown[] => {
-        const input = page.createElement("input");
-        if (type !== undefined) input.setAttribute("type", type);
+        const input = page.create("input");
+        if (type !== undefined) setAttribute(input, "type", type);
         return texts.map((text) => {
-          input.setAttribute(property, text);
+          setAttribute(input, property, text);
           return input[property];
         });
       };
 
       const setLimit = (type: InputType | undefined, value: unknown) => {
-        const input = page.createElement("input");
+        const input = page.create("input") as IInputElement;
         if (type !== undefined) input.type = type;
         input[property] = value as undefined;
-        return input.getAttribute(property);
+        return attributeOf(input, property);
       };
 
       it.each([
@@ -1263,16 +1219,16 @@ describe.each(modes)("%s page", (_, create) => {
       });
 
       it("is missing at first, and reads the type in any case", () => {
-        const input = page.createElement("input");
+        const input = page.create("input");
         expect(input[property]).toBeUndefined();
-        input.setAttribute("type", "NUMBER");
-        input.setAttribute(property, DATE);
+        setAttribute(input, "type", "NUMBER");
+        setAttribute(input, property, DATE);
         expect(input[property]).toBeUndefined();
       });
     });
 
     it("keeps the kind of an input when its type changes", () => {
-      const input = page.createElement("input");
+      const input = page.create("input");
       input.type = "email";
       expect([input.type, input.kind]).toEqual(["email", "input"]);
       for (const type of ["checkbox", "radio"]) {
@@ -1282,7 +1238,7 @@ describe.each(modes)("%s page", (_, create) => {
 
     it("has a property only on the kinds that need it", () => {
       const has = (kind: CreatableElementKind, property: string): boolean =>
-        property in page.createElement(kind);
+        property in page.create(kind);
       expect([has("a", "rel"), has("li", "rel"), has("img", "href")]).toEqual([true, false, false]);
       expect([has("option", "name"), has("button", "required")]).toEqual([false, false]);
       expect([has("select", "placeholder"), has("checkbox", "readOnly")]).toEqual([false, false]);
@@ -1290,7 +1246,7 @@ describe.each(modes)("%s page", (_, create) => {
     });
 
     it("groups the radio buttons by their name", () => {
-      const [red, blue] = page.getElements("radio");
+      const [red, blue] = page.getAll("radio");
       blue.name = "other";
       blue.checked = true;
       expect([red.checked, blue.checked]).toEqual([true, true]);
@@ -1303,24 +1259,24 @@ describe.each(modes)("%s page", (_, create) => {
     });
 
     it("reads and changes the value of fields", () => {
-      const name = page.getElement("input", { id: "name" });
-      const notes = page.getElement("textarea", { id: "notes" });
+      const name = page.get("input#name");
+      const notes = page.get("textarea#notes");
       expect([name.value, notes.value]).toEqual(["Ada", "a\nb"]);
-      name.setAttribute("value", "Bob");
-      notes.textContent = "c";
+      setAttribute(name, "value", "Bob");
+      notes.content.text = "c";
       expect([name.value, notes.value]).toEqual(["Bob", "c"]);
       name.value = "x\r\ny";
       notes.value = "x\r\ny\rz";
       expect([name.value, notes.value]).toEqual(["xy", "x\ny\nz"]);
-      name.setAttribute("value", "ignored");
-      notes.textContent = "ignored";
+      setAttribute(name, "value", "ignored");
+      notes.content.text = "ignored";
       expect([name.value, notes.value]).toEqual(["xy", "x\ny\nz"]);
-      expect(page.createElement("input").value).toBe("");
+      expect(page.create("input").value).toBe("");
     });
 
     it("chooses an option", () => {
-      const country = page.getElement("select", { id: "country" });
-      const belgium = page.getElement("option", { id: "be" });
+      const country = page.get("select#country");
+      const belgium = page.get("option#be");
       expect(country.value).toBe("FR");
       expect(belgium.value).toBe("Belgium");
       country.value = "Belgium";
@@ -1331,76 +1287,76 @@ describe.each(modes)("%s page", (_, create) => {
       expect(country.value).toBe("FR");
       country.value = "none";
       expect(country.value).toBe("");
-      expect(page.createElement("select").value).toBe("");
+      expect(page.create("select").value).toBe("");
     });
 
     it("has the first option that isn't disabled, or the last selected one", () => {
-      const list = page.createElement("select");
+      const list = page.create("select");
       for (const value of ["a", "b", "c", "d"]) {
-        const option = page.createElement("option");
+        const option = page.create("option");
         option.value = value;
         option.disabled = value === "a";
-        if (value === "c" || value === "d") option.setAttribute("title", value);
-        list.append(option);
+        if (value === "c" || value === "d") setAttribute(option, "title", value);
+        list.content.add([option]);
       }
       expect(list.value).toBe("b");
-      const other = page.createElement("select");
+      const other = page.create("select");
       for (const value of ["a", "b", "c"]) {
-        const option = page.createElement("option");
+        const option = page.create("option");
         option.value = value;
-        if (value !== "a") option.setAttribute("selected", "");
-        other.append(option);
+        if (value !== "a") setAttribute(option, "selected", "");
+        other.content.add([option]);
       }
       expect(other.value).toBe("c");
     });
 
     it("has the options of its groups, with the spaces of their text collapsed", () => {
-      const list = page.createElement("select");
-      const group = page.createElement("optgroup");
-      const option = page.createElement("option");
-      option.textContent = " New\n  York ";
-      group.append(option);
-      list.append(group);
+      const list = page.create("select");
+      const group = page.create("optgroup");
+      const option = page.create("option");
+      option.content.text = " New\n  York ";
+      group.content.add([option]);
+      list.content.add([group]);
       expect(list.value).toBe("New York");
     });
 
     const createOption = (value: string): IOptionElement => {
-      const option = page.createElement("option");
+      const option = page.create("option");
       option.value = value;
       return option;
     };
 
     it("has no first option in a disabled group", () => {
-      const list = page.createElement("select");
-      const group = page.createElement("optgroup");
+      const list = page.create("select");
+      const group = page.create("optgroup");
       group.disabled = true;
-      group.append(createOption("a"));
-      list.append(group, createOption("b"));
+      group.content.add([createOption("a")]);
+      list.content.add([group, createOption("b")]);
       expect(list.value).toBe("b");
     });
 
     it("has only the selected options of a list with several", () => {
-      const list = page.createElement("select");
+      const list = page.create("select");
       list.multiple = true;
       const [one, two, three] = [createOption("a"), createOption("b"), createOption("c")];
-      list.append(one, two, three);
+      list.content.add([one, two, three]);
       expect(list.value).toBe("");
-      two.setAttribute("selected", "");
-      three.setAttribute("selected", "");
+      setAttribute(two, "selected", "");
+      setAttribute(three, "selected", "");
       expect(list.value).toBe("b");
     });
 
     it("keeps the option of a list when it is disabled then", () => {
-      const list = page.createElement("select");
+      const list = page.create("select");
       const [one, two] = [createOption("a"), createOption("b")];
-      list.append(one, two);
+      list.content.add([one, two]);
       one.disabled = true;
       expect(list.value).toBe("a");
     });
 
     it("keeps the option of a list that can then have several", () => {
-      const list = page.createElement("select");
-      list.append(createOption("a"), createOption("b"));
+      const list = page.create("select");
+      list.content.add([createOption("a"), createOption("b")]);
       list.multiple = true;
       expect(list.value).toBe("a");
       list.multiple = false;
@@ -1408,8 +1364,8 @@ describe.each(modes)("%s page", (_, create) => {
     });
 
     it("has the text of an option without a label", () => {
-      const option = page.createElement("option");
-      option.textContent = " New\n  York ";
+      const option = page.create("option");
+      option.content.text = " New\n  York ";
       expect(option.label).toBe("New York");
       option.label = "NYC";
       expect([option.label, option.value]).toEqual(["NYC", "New York"]);
@@ -1421,9 +1377,9 @@ describe.each(modes)("%s page", (_, create) => {
     });
 
     it("checks a checkbox and one radio button of each group", () => {
-      const done = page.getElement("checkbox", { id: "done" });
-      const red = page.getElement("radio", { id: "red" });
-      const blue = page.getElement("radio", { id: "blue" });
+      const done = page.get("checkbox#done");
+      const red = page.get("radio#red");
+      const blue = page.get("radio#blue");
       expect([done.checked, red.checked, blue.checked]).toEqual([true, true, false]);
       expect([red.value, blue.value]).toEqual(["r", "on"]);
       done.checked = false;
@@ -1434,13 +1390,13 @@ describe.each(modes)("%s page", (_, create) => {
     });
 
     it("only unchecks the radio buttons of the same name", () => {
-      const form = page.getElement("form", { id: "form" });
-      const red = page.getElement("radio", { id: "red" });
-      const blue = page.getElement("radio", { id: "blue" });
-      const box = page.createElement("checkbox");
-      const [first, second] = [0, 1].map(() => page.createElement("radio"));
-      box.setAttribute("name", "color");
-      form.append(box, first, second);
+      const form = page.get("form#form");
+      const red = page.get("radio#red");
+      const blue = page.get("radio#blue");
+      const box = page.create("checkbox");
+      const [first, second] = [0, 1].map(() => page.create("radio"));
+      setAttribute(box, "name", "color");
+      form.content.add([box, first, second]);
       blue.checked = false;
       for (const field of [box, first, second]) field.checked = true;
       expect([red, box, first, second].map(({ checked }) => checked)).toEqual(Array(4).fill(true));
@@ -1449,25 +1405,25 @@ describe.each(modes)("%s page", (_, create) => {
     });
 
     it("follows the attribute of a checkbox that nothing changed", () => {
-      const box = page.createElement("checkbox");
-      box.setAttribute("checked", "");
-      page.body.append(box);
+      const box = page.create("checkbox");
+      setAttribute(box, "checked", "");
+      page.body.content.add([box]);
       expect(box.checked).toBe(true);
-      box.removeAttribute("checked");
+      setAttribute(box, "checked", undefined);
       expect(box.checked).toBe(false);
     });
 
     it("unchecks the radio buttons of the group that a checked one joins", () => {
-      const red = page.getElement("radio", { id: "red" });
-      const [outside, green, alone] = [0, 1, 2].map(() => page.createElement("radio"));
-      for (const radio of [outside, green]) radio.setAttribute("name", "color");
+      const red = page.get("radio#red");
+      const [outside, green, alone] = [0, 1, 2].map(() => page.create("radio"));
+      for (const radio of [outside, green]) setAttribute(radio, "name", "color");
       for (const radio of [outside, green, alone]) radio.checked = true;
-      const box = page.createElement("div");
-      page.body.append(outside);
-      page.getElement("form", { id: "form" }).append(alone);
+      const box = page.create("div");
+      page.body.content.add([outside]);
+      page.get("form#form").content.add([alone]);
       expect(red.checked).toBe(true);
-      box.append(green);
-      page.getElement("form", { id: "form" }).append(box);
+      box.content.add([green]);
+      page.get("form#form").content.add([box]);
       expect([red, outside, green, alone].map(({ checked }) => checked)).toEqual([
         false,
         true,
@@ -1477,28 +1433,20 @@ describe.each(modes)("%s page", (_, create) => {
     });
 
     it("refuses what is not a string", () => {
-      const name = page.getElement("input", { id: "name" });
-      const red = page.getElement("radio", { id: "red" });
+      const name = page.get("input#name");
+      const red = page.get("radio#red");
       const wrong = 1 as never;
-      const attribute = "The name of an attribute must be a string that isn't empty, not";
       const attempts: [string, () => void][] = [
-        ["The id must be a string, not 1", () => (name.id = wrong)],
-        ["The text must be a string, not 1", () => (name.textContent = wrong)],
+        ["The id must be a string or undefined, not 1", () => (name.id = wrong)],
+        ["The text must be a string, not 1", () => (name.content.text = wrong)],
         ["The value must be a string, not 1", () => (name.value = wrong)],
         ["The value must be a string, not 1", () => (red.value = wrong)],
-        [
-          "The value of an attribute must be a string, not 1",
-          () => name.setAttribute("title", wrong),
-        ],
-        [`${attribute} ""`, () => name.setAttribute("", "")],
-        [`${attribute} 1`, () => name.getAttribute(wrong)],
-        [`${attribute} 1`, () => name.removeAttribute(wrong)],
       ];
       for (const [message, attempt] of attempts) expect(attempt).toThrow(new TypeError(message));
     });
 
     it("shows its kind but not the whole page when it is printed", () => {
-      const keys = Object.keys(page.getElement("button", { id: "save" }));
+      const keys = Object.keys(page.get("button#save"));
       expect(keys).toContain("kind");
       expect(keys).not.toContain("dom");
     });
@@ -1506,47 +1454,48 @@ describe.each(modes)("%s page", (_, create) => {
 
   describe("adding and removing elements", () => {
     it("creates each kind", () => {
-      expect(page.createElement("li").kind).toBe("li");
-      const checkbox = page.createElement("checkbox");
-      expect([checkbox.kind, checkbox.getAttribute("type")]).toEqual(["checkbox", "checkbox"]);
-      expect(page.createElement("radio").getAttribute("type")).toBe("radio");
-      expect(page.createElement("input").getAttribute("type")).toBeUndefined();
-      expect(() => page.createElement("body" as "li")).toThrow(
-        new TypeError("A page has only one body"),
-      );
-      expect(() => page.createElement("script" as "li")).toThrow(TypeError);
+      expect(page.create("li").kind).toBe("li");
+      const checkbox = page.create("checkbox");
+      expect([checkbox.kind, attributeOf(checkbox, "type")]).toEqual(["checkbox", "checkbox"]);
+      expect(attributeOf(page.create("radio"), "type")).toBe("radio");
+      expect(attributeOf(page.create("input"), "type")).toBeUndefined();
+      expect(() => page.create("body" as "li")).toThrow(new TypeError("A page has only one body"));
+      expect(() => page.create("script" as "li")).toThrow(TypeError);
     });
 
     it("appends, moves and removes", () => {
-      const tasks = page.getElement("ul", { id: "tasks" });
-      const [one, two] = tasks.getElements("li");
-      const three = page.createElement("li");
-      three.textContent = "Three";
+      const tasks = page.get("ul#tasks");
+      const [one, two] = tasks.getAll("li");
+      const three = page.create("li");
+      three.content.text = "Three";
       expect(three.closest("ul")).toBeUndefined();
-      tasks.append(three, one);
-      expect(tasks.getElements("li")).toEqual([two, three, one]);
-      expect(tasks.textContent).toBe("All:Two boldThreeOne");
+      tasks.content.add([three, one]);
+      expect(tasks.getAll("li")).toEqual([two, three, one]);
+      expect(tasks.content.text).toBe("All:Two boldThreeOne");
       three.remove();
       three.remove();
-      expect(tasks.getElements("li")).toEqual([two, one]);
-      page.body.append(three);
+      expect(tasks.getAll("li")).toEqual([two, one]);
+      page.body.content.add([three]);
       expect(three.closest("body")).toBe(page.body);
     });
 
     it("refuses what can't be moved, without moving the others", () => {
-      const tasks = page.getElement("ul", { id: "tasks" });
-      const [one] = tasks.getElements("li");
-      const three = page.createElement("li");
+      const tasks = page.get("ul#tasks");
+      const [one] = tasks.getAll("li");
+      const three = page.create("li");
       const itself = new TypeError("An element can't contain itself");
-      expect(() => one.append(three, tasks)).toThrow(itself);
-      expect(() => one.append(one)).toThrow(itself);
-      expect(() => one.append(page.body)).toThrow("The body can't be moved or removed");
+      expect(() => one.content.add([three, tasks])).toThrow(itself);
+      expect(() => one.content.add([one])).toThrow(itself);
+      expect(() => one.content.add([page.body])).toThrow("The body can't be moved or removed");
       expect(() => page.body.remove()).toThrow("The body can't be moved or removed");
-      const foreign = createDeterministic().asManual().create().createElement("li");
-      for (const wrong of [foreign, "text", null, {}]) {
-        expect(() => one.append(wrong as never)).toThrow(
-          "append() takes elements of this page, from createElement() for new ones",
-        );
+      const foreign = createDeterministic().asManual().create().create("li");
+      const wrongs = [
+        [foreign, "An element of another page can't be added: create one with this page"],
+        [null, "A content must be an element, a text or undefined, not null"],
+        [{}, "There is no kind of element undefined"],
+      ] as const;
+      for (const [wrong, message] of wrongs) {
+        expect(() => one.content.add([three, wrong as never])).toThrow(new TypeError(message));
       }
       expect(three.closest("ul")).toBeUndefined();
       expect(one.closest("ul")).toBe(tasks);
@@ -1556,31 +1505,31 @@ describe.each(modes)("%s page", (_, create) => {
   describe("the focus", () => {
     it("goes from one element to the other", () => {
       const log: string[] = [];
-      const notes = page.getElement("textarea", { id: "notes" });
-      const help = page.getElement("a", { id: "help" });
-      const save = page.getElement("button", { id: "save" });
+      const notes = page.get("textarea#notes");
+      const help = page.get("a#help");
+      const save = page.get("button#save");
       recordFocus(log, notes, help, save);
       notes.focus();
       notes.focus();
       help.focus();
-      save.blur();
+      save.unfocus();
       expect(log).toEqual(["focus:notes", "blur:notes", "focus:help"]);
-      help.blur();
-      help.blur();
+      help.unfocus();
+      help.unfocus();
       expect(log).toEqual(["focus:notes", "blur:notes", "focus:help", "blur:help"]);
     });
 
     it("doesn't go to what can't have it", () => {
       const log: string[] = [];
-      const name = page.getElement("input", { id: "name" });
-      const title = page.getElement("h1", { id: "title" });
-      const detached = page.createElement("input");
-      const plainLink = page.createElement("a");
-      page.body.append(plainLink);
+      const name = page.get("input#name");
+      const title = page.get("h1#title");
+      const detached = page.create("input");
+      const plainLink = page.create("a");
+      page.body.content.add([plainLink]);
       recordFocus(log, name, title, detached, plainLink);
       for (const element of [name, title, detached, plainLink]) element.focus();
       expect(log).toEqual([]);
-      title.setAttribute("tabindex", "-1");
+      setAttribute(title, "tabindex", "-1");
       title.focus();
       expect(log).toEqual(["focus:title"]);
       name.focus();
@@ -1589,13 +1538,13 @@ describe.each(modes)("%s page", (_, create) => {
 
     it("goes to a link, but not to another element with an address", () => {
       const log: string[] = [];
-      const link = page.createElement("a");
-      const title = page.getElement("h1", { id: "title" });
-      page.body.append(link);
+      const link = page.create("a");
+      const title = page.get("h1#title");
+      page.body.content.add([link]);
       recordFocus(log, link, title);
       link.id = "link";
       for (const element of [title, link]) {
-        element.setAttribute("href", "/");
+        setAttribute(element, "href", "/");
         element.focus();
       }
       expect(log).toEqual(["focus:link"]);
@@ -1603,12 +1552,12 @@ describe.each(modes)("%s page", (_, create) => {
 
     it("goes where a listener sends it", () => {
       const log: string[] = [];
-      const notes = page.getElement("textarea", { id: "notes" });
-      const help = page.getElement("a", { id: "help" });
-      const save = page.getElement("button", { id: "save" });
+      const notes = page.get("textarea#notes");
+      const help = page.get("a#help");
+      const save = page.get("button#save");
       notes.focus();
       recordFocus(log, notes, help, save);
-      notes.onBlur(() => save.focus());
+      notes.onUnfocused(() => save.focus());
       help.focus();
       expect(log).toEqual(["blur:notes", "focus:save"]);
     });
@@ -1616,19 +1565,19 @@ describe.each(modes)("%s page", (_, create) => {
 
   describe("listeners", () => {
     it("are called until they are disposed of", () => {
-      const save = page.getElement("button", { id: "save" });
+      const save = page.get("button#save");
       const handler = vi.fn();
-      const first = save.onFocus(handler);
-      const second = save.onFocus(handler);
+      const first = save.onFocused(handler);
+      const second = save.onFocused(handler);
       save.focus();
       expect(handler).toHaveBeenCalledTimes(2);
       first.dispose();
       first.dispose();
-      save.blur();
+      save.unfocus();
       save.focus();
       expect(handler).toHaveBeenCalledTimes(3);
       second[Symbol.dispose]();
-      save.blur();
+      save.unfocus();
       save.focus();
       expect(handler).toHaveBeenCalledTimes(3);
     });
@@ -1637,7 +1586,7 @@ describe.each(modes)("%s page", (_, create) => {
       const error = new TypeError("The handler must be a function, not undefined");
       expect(() => page.onClick(undefined as never)).toThrow(error);
       expect(() => page.onKeyDown("Enter", undefined as never)).toThrow(error);
-      for (const wrong of ["Contol+S", "Shift+Control+S", "Control+", "s", "F13", "", "S ", 1]) {
+      for (const wrong of ["Contol+S", "Shift+Control+S", "Control+", "F13", "", "S "]) {
         expect(() => page.onKeyDown(wrong as "Enter", () => {})).toThrow(
           /^A shortcut must be a key after its modifiers, in this order/,
         );

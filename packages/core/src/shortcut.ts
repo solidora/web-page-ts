@@ -1,6 +1,13 @@
 import type { IDomEvent } from "./dom.ts";
-import type { IModifierKeys } from "./types.ts";
 import { describe } from "./validation.ts";
+
+/** The keys that are held down, as the DOM says it. */
+export interface IModifierKeys {
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  readonly metaKey: boolean;
+}
 
 /** A shortcut, once read. */
 export interface IShortcutKeys extends IModifierKeys {

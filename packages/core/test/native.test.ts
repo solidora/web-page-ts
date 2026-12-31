@@ -38,22 +38,22 @@ describe("the native builder", () => {
   it("gives the same page each time", () => {
     const { page } = open('<ul id="list"></ul>');
     const other = createWebPageProvider().asNative().create();
-    const item = other.createElement("li");
-    page.getElement("ul", { id: "list" }).append(item);
-    expect(other.getElement("ul", { id: "list" }).getElements("li")).toEqual([item]);
+    const item = other.create("li");
+    page.get("ul#list").content.add([item]);
+    expect(other.get("ul#list").getAll("li")).toEqual([item]);
   });
 
-  it("has no user", () => {
+  it("has no actor", () => {
     const { page } = open();
-    expect(page).not.toHaveProperty("user");
-    expect(page.body).not.toHaveProperty("user");
+    expect(page).not.toHaveProperty("actor");
+    expect(page.body).not.toHaveProperty("actor");
   });
 });
 
 describe("native events", () => {
   it("give what the browser says", () => {
     const { page, window } = open('<button id="save">Save</button>');
-    const save = page.getElement("button", { id: "save" });
+    const save = page.get("button#save");
     const details = { ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true };
     const onKey = vi.fn();
     const onPointer = vi.fn();
@@ -71,35 +71,34 @@ describe("native events", () => {
       send(window, "save", new window.PointerEvent(type, pointer));
     }
     const common = {
+      element: undefined,
       target: save,
-      ctrlKey: true,
-      shiftKey: true,
-      altKey: false,
-      metaKey: false,
-      preventDefault: expect.any(Function),
-      stopPropagation: expect.any(Function),
+      modifiers: { control: true, alt: false, shift: true, meta: false },
+      skipBrowserAction: expect.any(Function),
+      stop: expect.any(Function),
     };
     expect(onKey.mock.calls).toEqual(
-      Array.from({ length: 2 }, () => [{ ...common, key: "S", repeat: true }]),
+      Array.from({ length: 2 }, () => [{ ...common, key: "S", isRepeated: true }]),
     );
+    const button = { position: { x: 3, y: 4 }, button: "secondary", buttonNumber: 3 };
     expect(onPointer.mock.calls).toEqual(
-      Array.from({ length: 4 }, () => [{ ...common, clientX: 3, clientY: 4, button: 2 }]),
+      Array.from({ length: 4 }, () => [{ ...common, ...button }]),
     );
   });
 
   it("can be prevented and stopped", () => {
     const { page, window } = open('<input id="name">');
-    const name = page.getElement("input", { id: "name" });
+    const name = page.get("input#name");
     const onPage = vi.fn();
-    page.onInput(onPage);
-    page.onChange(onPage);
+    page.onValueChanging(onPage);
+    page.onValueChanged(onPage);
     const create = (type: string): unknown =>
       new window.Event(type, { bubbles: true, cancelable: true });
     expect(send(window, "name", create("input"))).toBe(true);
-    name.onInput((event) => event.preventDefault());
+    name.onValueChanging((event) => event.skipBrowserAction());
     expect(send(window, "name", create("input"))).toBe(false);
     expect(onPage).toHaveBeenCalledTimes(2);
-    name.onChange((event) => event.stopPropagation());
+    name.onValueChanged((event) => event.stop());
     expect(send(window, "name", create("change"))).toBe(true);
     expect(onPage).toHaveBeenCalledTimes(2);
   });
@@ -116,21 +115,37 @@ describe("native events", () => {
     send(window, "icon", click());
     send(window, "card", click());
     (document as unknown as { dispatchEvent(event: unknown): void }).dispatchEvent(click());
-    expect(targets).toEqual([page.getElement("button", { id: "save" }), page.body, page.body]);
-    expect(page.getElements("a")).toEqual([]);
-    expect(() => page.getElement("a", { id: "icon" })).toThrow(
-      'The element "icon" is a <a>, which has no kind',
-    );
-    expect(() => page.getElement("p", { id: "card" })).toThrow("is a <my-card>, which has no kind");
+    expect(targets).toEqual([page.get("button#save"), page.body, page.body]);
+    expect(page.getAll("a")).toEqual([]);
+    expect(() => page.get("a#icon")).toThrow('The element "icon" is a <a>, which has no kind');
+    expect(() => page.get("p#card")).toThrow("is a <my-card>, which has no kind");
+  });
+
+  it("find nothing with a selector in what isn't an element, and have no value outside of a field", () => {
+    const { page, window } = open('<p id="p" contenteditable><svg id="svg"></svg><b></b></p>');
+    const document = window.document as unknown as { dispatchEvent(event: unknown): void };
+    const onClick = vi.fn();
+    page.onClick("p", onClick);
+    document.dispatchEvent(new window.PointerEvent("click"));
+    expect(onClick).not.toHaveBeenCalled();
+    const onValueChanging = vi.fn();
+    page.onValueChanging(onValueChanging);
+    send(window, "p", new window.Event("input", { bubbles: true }));
+    expect(onValueChanging.mock.calls[0][0]).not.toHaveProperty("value");
+    const p = page.get("p#p");
+    expect(p.content.getAll().map(({ kind }) => kind)).toEqual(["b"]);
+    // Yet it is there, for an index.
+    p.content.addAt(1, "i");
+    expect(p.content.getAll().map(({ kind }) => kind)).toEqual(["i", "b"]);
   });
 
   it("follow an input whose type other code changes", () => {
     const { page, window } = open('<input id="field">');
-    const field = page.getElement("input", { id: "field" });
+    const field = page.get("input#field");
     window.document.getElementById("field").type = "checkbox";
-    const checkbox = page.getElement("checkbox", { id: "field" });
+    const checkbox = page.get("checkbox#field");
     expect(checkbox).not.toBe(field);
-    expect(page.getElement("checkbox", { id: "field" })).toBe(checkbox);
+    expect(page.get("checkbox#field")).toBe(checkbox);
   });
 
   it("ignore a key without a name, which Chrome sends when it fills a field", () => {
@@ -224,5 +239,41 @@ describe("native shortcuts", () => {
     expect(calledBy(platform, { key: "s", metaKey: true }).includes("ControlOrMeta+S")).toBe(
       isApple,
     );
+  });
+});
+
+describe("the initial body of a native page", () => {
+  it("only replaces what is there when there is one, each time", () => {
+    const { document } = openWindow("<p>Loading</p>");
+    createWebPageProvider().asNative().create();
+    expect(document.body.innerHTML).toBe("<p>Loading</p>");
+    const builder = createWebPageProvider().asNative((native) =>
+      native.withInitialBody([]).withInitialBody((body) => body.withText("Hello ").with("b")),
+    );
+    expect(document.body.innerHTML).toBe("<p>Loading</p>");
+    const page = builder.create();
+    expect(document.body.innerHTML).toBe("Hello <b></b>");
+    page.body.content.addText("!");
+    builder.create();
+    expect(document.body.innerHTML).toBe("Hello <b></b>");
+  });
+
+  it("refuses what is wrong before any page changes", () => {
+    const { document } = openWindow("<p>Loading</p>");
+    const builder = createWebPageProvider();
+    const twice = { kind: "p", attributes: { id: "a" } } as const;
+    expect(() => builder.asNative((native) => native.withInitialBody([twice, twice]))).toThrow(
+      new TypeError('Two elements have the id "a"'),
+    );
+    expect(() => builder.asNative("x" as never)).toThrow(
+      new TypeError(
+        'asNative() takes a function, e.g. (native) => native.withInitialBody([{ kind: "button" }])',
+      ),
+    );
+    const list = { kind: "select", attributes: { value: "x" } } as const;
+    expect(() => builder.asNative((native) => native.withInitialBody([list])).create()).toThrow(
+      new TypeError('This select has no option "x"'),
+    );
+    expect(document.body.innerHTML).toBe("<p>Loading</p>");
   });
 });

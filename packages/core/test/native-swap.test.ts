@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createWebPageProvider, type IPreparedSwap, type IWebPageProvider } from "../src/index.ts";
 import type { AnyElement } from "../src/types.ts";
+import { attributeOf, setAttribute } from "./raw.ts";
 import { record } from "./record.ts";
 import { recordFocus } from "./record-focus.ts";
 import { closeWindow, openWindow } from "./jsdom.ts";
@@ -170,8 +171,8 @@ async function follow(
 ): Promise<Record<"start" | "ready" | "shown" | "end", readonly unknown[]>> {
   const page = open(html);
   const start = boxes();
-  const prepared = await prepare(page.getElement("section#s"), (next) =>
-    next.setAttribute("data-content", content),
+  const prepared = await prepare(page.get("section#s"), (next) =>
+    setAttribute(next, "data-content", content),
   );
   const ready = [...boxes(), all("section").map((dom) => [boxOf(dom).top, boxOf(dom).height])];
   prepared.swap();
@@ -219,8 +220,8 @@ describe("a new version, drawn in advance", () => {
     const page = open(
       '<div id="box" data-layout><section id="s" data-content="50"></section></div>',
     );
-    const prepared = await prepare(page.getElement("section#s"), (next) =>
-      next.setAttribute("data-content", "80"),
+    const prepared = await prepare(page.get("section#s"), (next) =>
+      setAttribute(next, "data-content", "80"),
     );
     expect([boxOf(byId("box")).height, all("section").length]).toEqual([50, 2]);
     prepared.swap();
@@ -240,8 +241,8 @@ describe("a new version, drawn in advance", () => {
   it("isn't drawn in advance where it can't be over the old one", async () => {
     const page = open(layout('data-content="50"', 'data-layout="row"'));
     const start = boxes();
-    const prepared = await prepare(page.getElement("section#s"), (next) =>
-      next.setAttribute("data-content", "80"),
+    const prepared = await prepare(page.get("section#s"), (next) =>
+      setAttribute(next, "data-content", "80"),
     );
     expect([boxes(), all("section").length]).toEqual([start, 1]);
     prepared.swap();
@@ -251,7 +252,7 @@ describe("a new version, drawn in advance", () => {
 
   it("is hidden from the user, but not from the browser", async () => {
     const page = open('<div id="box"><section id="s" style="opacity: 0.5"></section></div>');
-    const prepared = await prepare(page.getElement("section#s"), () => {});
+    const prepared = await prepare(page.get("section#s"), () => {});
     const [old, next] = all("section");
     const seen = (dom: IFakeNode): readonly unknown[] => [
       dom.getAttribute("inert"),
@@ -272,14 +273,14 @@ describe("a new version, drawn in advance", () => {
 
   it("puts back the styles of a version that is forgotten", async () => {
     const page = open('<section id="s" inert style="height: 5px !important"></section>');
-    let next = page.getElement("section#s");
+    let next = page.get("section#s");
     const old = next;
     const prepared = await prepare(old, (version) => {
       next = version;
     });
     prepared.dispose();
     for (const element of [old, next]) {
-      expect(element.getAttribute("style")).toBe("height: 5px !important;");
+      expect(attributeOf(element, "style")).toBe("height: 5px !important;");
       expect(element.inert).toBe(true);
     }
     expect(all("section")).toHaveLength(1);
@@ -287,7 +288,7 @@ describe("a new version, drawn in advance", () => {
 
   it("doesn't give its own layer to a version that has some", async () => {
     const page = open('<section id="s"><b data-z-index="2"></b></section>');
-    await prepare(page.getElement("section#s"), () => {});
+    await prepare(page.get("section#s"), () => {});
     expect(styleOf(byId("s"), "will-change")).toBe("");
   });
 
@@ -295,8 +296,8 @@ describe("a new version, drawn in advance", () => {
     const page = open(
       '<section id="s" data-overflow-y="auto"></section><section id="t"></section>',
     );
-    await prepare(page.getElement("section#s"), () => {});
-    await prepare(page.getElement("section#t"), () => {});
+    await prepare(page.get("section#s"), () => {});
+    await prepare(page.get("section#t"), () => {});
     const [, first, , second] = all("section");
     expect([first, second].map((dom) => styleOf(dom, "overflow"))).toEqual(["", "clip"]);
   });
@@ -307,7 +308,7 @@ describe("the frame of a swap", () => {
     const page = open('<section id="s"></section>');
     const ready = vi.fn();
     const preparing = page
-      .getElement("section#s")
+      .get("section#s")
       .prepareSwap(() => {})
       .then((prepared) => {
         ready();
@@ -333,7 +334,7 @@ describe("the frame of a swap", () => {
     window.requestAnimationFrame = request;
     const ready = vi.fn();
     void page
-      .getElement("section#s")
+      .get("section#s")
       .prepareSwap(() => {})
       .then(ready);
     await vi.advanceTimersByTimeAsync(99);
@@ -344,20 +345,20 @@ describe("the frame of a swap", () => {
 
   it("isn't waited for when the code needs the new version", async () => {
     const page = open('<section id="s"><input id="name"><p id="p"></p></section>');
-    const fill = (next: { append(...children: AnyElement[]): void }): void => {
-      const name = page.createElement("input");
+    const fill = (next: Pick<AnyElement, "content">): void => {
+      const name = page.create("input");
       name.id = "name";
-      next.append(name);
+      next.content.add([name]);
     };
-    (await prepare(page.getElement("section#s"), fill)).swap();
-    page.getElement("input#name").focus();
+    (await prepare(page.get("section#s"), fill)).swap();
+    page.get("input#name").focus();
     expect([all("section").length, window.document.activeElement === byId("name")]).toEqual([
       1,
       true,
     ]);
-    const second = prepare(page.getElement("section#s"), fill);
+    const second = prepare(page.get("section#s"), fill);
     (await second).swap();
-    const third = page.getElement("section#s").prepareSwap(fill);
+    const third = page.get("section#s").prepareSwap(fill);
     await vi.advanceTimersByTimeAsync(0);
     expect(all("section")).toHaveLength(2);
     await passFrame();
@@ -371,17 +372,17 @@ describe("the frame of a swap", () => {
   it("gives nothing of its own to a version prepared before the frame ends", async () => {
     const page = open('<section id="s" style="color: red"></section>');
     for (let count = 0; count < 3; count++) {
-      (await prepare(page.getElement("section#s"), () => {})).swap();
+      (await prepare(page.get("section#s"), () => {})).swap();
     }
     await passFrame();
     expect(all("section")).toHaveLength(1);
     expect(byId("s").style.cssText).toBe("color: red;");
-    expect(page.getElement("section#s").inert).toBe(false);
+    expect(page.get("section#s").inert).toBe(false);
   });
 
   it("ends the other versions of the same element", async () => {
     const page = open('<section id="s"></section>');
-    const old = page.getElement("section#s");
+    const old = page.get("section#s");
     const [first] = [await prepare(old, () => {}), await prepare(old, () => {})];
     expect(all("section")).toHaveLength(3);
     first.swap();
@@ -391,7 +392,7 @@ describe("the frame of a swap", () => {
 
   it("isn't needed to remove what is waiting", async () => {
     const page = open('<section id="s"></section>');
-    const old = page.getElement("section#s");
+    const old = page.get("section#s");
     await prepare(old, () => {});
     old.remove();
     expect(all("section")).toHaveLength(0);
@@ -406,19 +407,19 @@ describe("the fields of a version that waits", () => {
     );
     const read = (): string =>
       Array.from(new window.FormData(byId("f")), (pair) => pair.join("=")).join("&");
-    const prepared = await prepare(page.getElement("section#s"), (next) => {
-      const a = page.createElement("input");
+    const prepared = await prepare(page.get("section#s"), (next) => {
+      const a = page.create("input");
       a.name = "a";
       a.value = "2";
-      const r = page.createElement("radio");
+      const r = page.create("radio");
       r.name = "r";
       r.value = "y";
       r.checked = true;
-      const city = page.createElement("select");
+      const city = page.create("select");
       city.name = "city";
-      const notes = page.createElement("textarea");
+      const notes = page.create("textarea");
       notes.name = "notes";
-      next.append(a, r, city, notes);
+      next.content.add([a, r, city, notes]);
     });
     expect(read()).toBe("a=1&r=x");
     prepared.swap();
@@ -442,28 +443,28 @@ const fillFields =
   (next: AnyElement): void => {
     const create = <T extends AnyElement>(element: T, id: string): T => {
       element.id = id;
-      next.append(element);
+      next.content.add([element]);
       return element;
     };
     const option = (value: string): AnyElement => {
-      const one = page.createElement("option");
+      const one = page.create("option");
       one.value = value;
       return one;
     };
-    const save = create(page.createElement("button"), "save");
-    save.append(page.createElement("b"));
-    create(page.createElement("button"), "off").disabled = true;
-    create(page.createElement("input"), "name").value = "new";
-    create(page.createElement("input[type='number']"), "age");
-    create(page.createElement("input[type='file']"), "file");
-    create(page.createElement("checkbox"), "done");
-    create(page.createElement("radio"), "red");
-    create(page.createElement("select"), "city").append(option("a"), option("b"));
-    const tags = create(page.createElement("select"), "tags");
+    const save = create(page.create("button"), "save");
+    save.content.add("b");
+    create(page.create("button"), "off").disabled = true;
+    create(page.create("input"), "name").value = "new";
+    create(page.create("input[type='number']"), "age");
+    create(page.create("input[type='file']"), "file");
+    create(page.create("checkbox"), "done");
+    create(page.create("radio"), "red");
+    create(page.create("select"), "city").content.add([option("a"), option("b")]);
+    const tags = create(page.create("select"), "tags");
     tags.multiple = true;
-    tags.append(option("c"), option("b"), option("a"));
-    create(page.createElement("div"), "list");
-    next.append(page.createElement("i"));
+    tags.content.add([option("c"), option("b"), option("a")]);
+    create(page.create("div"), "list");
+    next.content.add([page.create("i")]);
   };
 
 describe.each([
@@ -476,7 +477,7 @@ describe.each([
     page = open(`<div id="box" ${parent}><p></p>${FIELDS}</div>`);
     log = [];
     record(log, page);
-    return prepare(page.getElement("section#s") as AnyElement, fillFields(page));
+    return prepare(page.get("section#s") as AnyElement, fillFields(page));
   };
 
   it("stays in the fields", async () => {
@@ -530,13 +531,13 @@ describe.each([
 
   it("is forgotten for what the new version doesn't have", async () => {
     await openFields();
-    const prepared = await prepare(page.getElement("section#s") as AnyElement, (next) => {
-      const tags = page.createElement("select");
+    const prepared = await prepare(page.get("section#s") as AnyElement, (next) => {
+      const tags = page.create("select");
       tags.id = "tags";
-      const other = page.createElement("option");
+      const other = page.create("option");
       other.value = "z";
-      tags.append(other);
-      next.append(tags);
+      tags.content.add([other]);
+      next.content.add([tags]);
     });
     type("name", "Ada");
     byId("list").scrollTop = 30;
@@ -567,10 +568,10 @@ describe.each([
     const prepared = await openFields();
     type("name", "Ada Lovelace");
     byId("name").setSelectionRange(2, 5, "backward");
-    recordFocus(log, page.getElement("input#name"));
+    recordFocus(log, page.get("input#name"));
     log.length = 0;
     prepared.swap();
-    recordFocus(log, page.getElement("input#name"));
+    recordFocus(log, page.get("input#name"));
     await passFrame();
     const name = byId("name");
     expect(window.document.activeElement).toBe(name);
@@ -618,7 +619,7 @@ describe.each([
     prepared.swap();
     await passFrame();
     expect(window.document.activeElement).toBe(byId("age"));
-    const again = await prepare(page.getElement("section#s") as AnyElement, () => {});
+    const again = await prepare(page.get("section#s") as AnyElement, () => {});
     again.swap();
     await passFrame();
     expect(window.document.activeElement).toBe(window.document.body);
@@ -659,15 +660,15 @@ describe.each([
         () => all("#save b")[0],
       );
       page.onClick((event) => {
-        const { target, clientX, clientY, button, shiftKey, ctrlKey } = event;
-        clicks.push([target.id, clientX, clientY, button, shiftKey, ctrlKey]);
-        event.preventDefault();
+        const { target, position, button, modifiers } = event;
+        clicks.push([target.id, position, button, modifiers.shift, modifiers.control]);
+        event.skipBrowserAction();
       });
       // What Firefox sends to the parent of both.
       mouse(byId("box"), "click");
       expect(clicks).toEqual([]);
       await vi.advanceTimersByTimeAsync(0);
-      expect(clicks).toEqual([["save", 3, 4, 0, true, false]]);
+      expect(clicks).toEqual([["save", { x: 3, y: 4 }, "primary", true, false]]);
       mouse(byId("save"), "click");
       expect(clicks).toHaveLength(2);
     });
@@ -687,8 +688,8 @@ describe.each([
 
     it("isn't a click on what the code removed, or without an id", async () => {
       await openFields();
-      page.getElement("section#s").removeAttribute("id");
-      const [section] = page.getElements("section");
+      setAttribute(page.get("section#s"), "id", undefined);
+      const [section] = page.getAll("section");
       const pressed = all("i")[0];
       const prepared = await prepare(section as AnyElement, fillFields(page));
       mouse(pressed, "mousedown");
@@ -697,7 +698,7 @@ describe.each([
       mouse(all("i")[0], "mouseup");
       const save = byId("save");
       mouse(save, "mousedown");
-      page.getElement("button#save").remove();
+      page.get("button#save").remove();
       mouse(byId("out"), "mouseup");
       mouse(byId("out"), "mouseup");
       await vi.advanceTimersByTimeAsync(0);

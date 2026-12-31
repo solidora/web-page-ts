@@ -1,4 +1,4 @@
-import type { IDomDocument, IDomElement, IDomEvent } from "./dom.ts";
+import type { IDomDocument, IDomElement, IDomEvent, IDomStyle } from "./dom.ts";
 
 // What only a browser has, and that a swap uses.
 
@@ -9,10 +9,9 @@ export interface IBox {
   readonly height: number;
 }
 
-export interface IStyles {
+export interface IStyles extends IDomStyle {
   getPropertyValue(name: string): string;
   getPropertyPriority(name: string): string;
-  setProperty(name: string, value: string, priority?: string): void;
 }
 
 interface INativeOption {
@@ -26,7 +25,6 @@ export interface INativeElement extends IDomElement {
   readonly style: IStyles;
   scrollTop: number;
   scrollLeft: number;
-  after(other: IDomElement): void;
   querySelectorAll(selector: string): ArrayLike<INativeElement>;
   matches(selector: string): boolean;
   focus(options?: { readonly preventScroll: boolean }): void;

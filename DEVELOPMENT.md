@@ -60,7 +60,7 @@ A browser draws the new version of `prepareSwap()` in advance: `native-layer.ts`
 over the old one, and `native-stage.ts` shows it. `native-swap.test.ts` simulates the layout that
 jsdom doesn't have: after a change there, also compare with real input in Chrome 137 and Firefox 141.
 
-Only the user is simulated: `memory-user.ts` sends the events that a browser does, in the same
+Only the actor is simulated: `memory-actor.ts` sends the events that a browser does, in the same
 order. It was compared with real clicks and keys in Chrome 137 and Firefox 141: before changing what
 `manual.test.ts` expects, check it there too.
 

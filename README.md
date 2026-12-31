@@ -15,8 +15,8 @@
 </p>
 
 Injectable web pages for TypeScript and JavaScript: find elements with typed CSS selectors, change them, and react to clicks, typing and shortcuts.  
-Swap in deterministic providers when tests need a user who clicks and types, without a browser.  
-It is a small part of the DOM, with the DOM's own names, not a copy of it.
+Swap in deterministic providers when tests need an actor who clicks and types, without a browser.  
+It covers a small part of the DOM, with an API of its own.
 
 **`@solidora/web-page` is still in a PRE-MAJOR version and subject to BREAKING CHANGES!**
 
