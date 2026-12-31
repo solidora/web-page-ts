@@ -1,7 +1,7 @@
 import { createAria, defineAttributes } from "./attributes.ts";
 import type { IAriaAttributes } from "./aria-types.ts";
 import { createClasses } from "./classes.ts";
-import type { IDomCheckableElement, IDomElement, IDomValueElement } from "./dom.ts";
+import type { IDomCheckableElement, IDomDocument, IDomElement, IDomValueElement } from "./dom.ts";
 import { defineListening, type IEventContext, listen } from "./events.ts";
 import type { IClasses, ICustomAttributes, IStyle } from "./facet-types.ts";
 import { createCustomAttributes, createStyle } from "./named-values.ts";
@@ -19,6 +19,7 @@ import { assertObject, assertString, describe } from "./validation.ts";
 
 /** What an element needs from its page. */
 export interface IElementContext extends IEventContext {
+  readonly document: IDomDocument;
   readonly placing: Placing;
   /** Every element that `selector` finds in `root`. With a `filter`, it is a kind. */
   readonly elementsIn: (
@@ -112,12 +113,18 @@ function assertLevel(level: unknown): void {
   }
 }
 
+/** Where one of our elements comes from. */
+interface IOrigin {
+  readonly dom: IDomElement;
+  readonly document: IDomDocument;
+}
+
 /** An element of any kind, on the DOM's. */
 class WebPageElement<TDom extends IDomElement = IDomElement> {
   readonly kind: ElementKind;
   /** Made at once: test runners tell elements apart by it. */
   readonly classes: IClasses;
-  readonly dom: TDom;
+  declare readonly dom: TDom;
   readonly #context: IElementContext;
   #content: Content | undefined;
   #style: IStyle | undefined;
@@ -127,10 +134,14 @@ class WebPageElement<TDom extends IDomElement = IDomElement> {
   constructor(kind: ElementKind, dom: TDom, context: IElementContext) {
     this.kind = kind;
     this.classes = createClasses(dom);
-    this.dom = dom;
     this.#context = context;
-    // Test runners print elements: this one would show the whole page.
-    Object.defineProperty(this, "dom", { enumerable: false });
+    // Test runners print what is enumerable: this one would show the whole page.
+    Object.defineProperty(this, "dom", { value: dom });
+  }
+
+  /** The DOM's element of `item`, and its document: `undefined` if it isn't one of ours. */
+  static originOf(item: object): IOrigin | undefined {
+    return #context in item ? { dom: item.dom, document: item.#context.document } : undefined;
   }
 
   get content(): Content {
@@ -288,3 +299,5 @@ export function createElement(
   const Class = classOf(kind);
   return new Class(kind, dom as never, context) as unknown as AnyElement;
 }
+
+export const originOf = (item: object): IOrigin | undefined => WebPageElement.originOf(item);

@@ -332,8 +332,15 @@ export class MemoryActor {
 
   #detailsOf(button: number, { modifiers = {} }: IPointerOptions): EventDetails {
     const { control = false, alt = false, shift = false, meta = false } = modifiers;
-    const held = { ctrlKey: control, altKey: alt, shiftKey: shift, metaKey: meta };
-    return { clientX: this.#position.x, clientY: this.#position.y, button, ...held };
+    return {
+      clientX: this.#position.x,
+      clientY: this.#position.y,
+      button,
+      ctrlKey: control,
+      altKey: alt,
+      shiftKey: shift,
+      metaKey: meta,
+    };
   }
 
   #sendPointer(

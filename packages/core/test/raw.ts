@@ -1,9 +1,9 @@
 import type { IElement } from "../src/index.ts";
 import type { IDomElement } from "../src/dom.ts";
 import { readAttribute, writeAttribute } from "../src/held-attributes.ts";
-import { origins } from "../src/origins.ts";
+import { originOf } from "../src/element.ts";
 
-const domOf = (element: Pick<IElement, "prepareSwap">): IDomElement => origins.get(element)!.dom;
+const domOf = (element: Pick<IElement, "prepareSwap">): IDomElement => originOf(element)!.dom;
 
 /** The text of an attribute, as HTML has it, or `undefined`. */
 export const attributeOf = (

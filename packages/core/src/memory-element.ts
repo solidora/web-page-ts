@@ -111,11 +111,11 @@ class MemoryStyle implements IDomStyle {
 export class MemoryElement extends MemoryEventTarget implements IDomCheckableElement {
   readonly localName: string;
   readonly namespaceURI: string = HTML_NAMESPACE;
-  readonly style: IDomStyle = new MemoryStyle(this);
   readonly #document: IOwnerDocument;
   readonly #attributes = new Map<string, string>();
   #parent: MemoryElement | null = null;
-  #content: readonly (string | MemoryElement)[] = [];
+  /** Changed in place: elements are often added one at a time. */
+  readonly #content: (string | MemoryElement)[] = [];
   /** Until it is set, the value of a field comes from its attribute or its text. */
   #value: string | undefined;
   /** Until it is set, the "checked" attribute says it. */
@@ -133,6 +133,10 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
     super();
     this.localName = localName;
     this.#document = document;
+  }
+
+  get style(): IDomStyle {
+    return new MemoryStyle(this);
   }
 
   get kind(): ElementKind {
@@ -164,7 +168,17 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
 
   /** Everything it contains, in page order. */
   get descendants(): readonly MemoryElement[] {
-    return this.children.flatMap((child) => [child, ...child.descendants]);
+    const all: MemoryElement[] = [];
+    this.#addDescendantsTo(all);
+    return all;
+  }
+
+  #addDescendantsTo(all: MemoryElement[]): void {
+    for (const item of this.#content) {
+      if (typeof item === "string") continue;
+      all.push(item);
+      item.#addDescendantsTo(all);
+    }
   }
 
   getElementsByTagName(name: string): readonly MemoryElement[] {
@@ -191,7 +205,7 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
 
   replaceChildren(...content: readonly DomContent[]): void {
     for (const child of this.children) child.remove();
-    this.#content = [];
+    this.#content.length = 0;
     this.append(...content);
   }
 
@@ -201,14 +215,13 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
     const added = content.filter(
       (item, place) => typeof item === "string" || content.lastIndexOf(item) === place,
     ) as readonly (string | MemoryElement)[];
-    const following = this.#content.slice(index);
-    const isKept = (item: string | MemoryElement): boolean =>
-      typeof item === "string" || !added.includes(item);
-    const before = this.#content.slice(0, index).filter(isKept);
-    const after = following.filter(isKept);
+    const after = this.#content
+      .slice(index)
+      .filter((item) => typeof item === "string" || !added.includes(item));
     const elements = added.filter((item): item is MemoryElement => typeof item !== "string");
     for (const element of elements) element.remove();
-    this.#content = [...before, ...added, ...after];
+    // What moved from before `index` is gone from there.
+    this.#content.splice(this.#content.length - after.length, 0, ...added);
     for (const element of elements) element.#join(this);
   }
 
@@ -225,7 +238,7 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
     const parent = this.#parent;
     if (parent === null) return;
     this.#document.dropFocus(this);
-    parent.#content = parent.#content.filter((item) => item !== this);
+    parent.#content.splice(parent.#content.indexOf(this), 1);
     this.#parent = null;
   }
 
@@ -236,7 +249,7 @@ export class MemoryElement extends MemoryEventTarget implements IDomCheckableEle
   replaceWith(other: MemoryElement): void {
     const parent = this.#parent!;
     other.remove();
-    parent.#content = parent.#content.map((item) => (item === this ? other : item));
+    parent.#content[parent.#content.indexOf(this)] = other;
     this.#parent = null;
     other.#join(parent);
   }

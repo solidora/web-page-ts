@@ -1,5 +1,6 @@
 import { readNewAttribute } from "./attributes.ts";
 import type { DomContent, IDomDocument, IDomElement, IDomValueElement } from "./dom.ts";
+import { originOf } from "./element.ts";
 import {
   defineListening,
   isListeningMethod,
@@ -9,7 +10,6 @@ import {
 } from "./events.ts";
 import { tagNameOf } from "./kinds.ts";
 import { isCustomName } from "./named-values.ts";
-import { origins } from "./origins.ts";
 import { type KindAndType, readNewKind } from "./selector.ts";
 import type { ElementKind } from "./types.ts";
 import { assertFunction, assertObject, assertString, describe } from "./validation.ts";
@@ -84,7 +84,8 @@ function assertType(known: string | undefined, type: unknown): void {
 
 /** The attribute "type" of a new element, if any. */
 function readType([kind, known]: KindAndType, type: unknown): string | undefined {
-  if (tagNameOf(kind) === "input" && type !== undefined) assertType(known, type);
+  if (type === undefined) return known;
+  if (tagNameOf(kind) === "input") assertType(known, type);
   return known ?? readNewAttribute(kind, undefined, "type", type);
 }
 
@@ -273,7 +274,7 @@ const idsIn = (content: NewContent): readonly string[] =>
 
 /** @throws {TypeError} If `item` is one of our elements: the page of the new body isn't there yet. */
 function refuseExisting(item: object): undefined {
-  if (origins.has(item)) {
+  if (originOf(item) !== undefined) {
     throw new TypeError(
       "An element that exists already can't be in the initial body: describe a new one",
     );
@@ -356,7 +357,7 @@ function createOne(factory: IElementFactory, element: INewElement): IDomElement 
   const dom = factory.document.createElement(tagNameOf(kind));
   writeAttributes(dom, element);
   noteOpen(dom);
-  dom.append(...createContent(factory, dom, content));
+  if (content.length > 0) dom.append(...createContent(factory, dom, content));
   // A list needs its options first.
   setValue(kind, dom as IDomValueElement, attributes.get("value"));
   for (const call of listeners) factory.listen(dom, call);

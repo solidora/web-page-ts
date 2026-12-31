@@ -4,7 +4,6 @@ import { createElement, type IElementContext } from "./element.ts";
 import { defineListening, listen, noteOpen } from "./events.ts";
 import { releaseAttributes } from "./held-attributes.ts";
 import { kindOf, tagNameOf } from "./kinds.ts";
-import { origins } from "./origins.ts";
 import type { NewContent } from "./new-elements.ts";
 import { Placing } from "./placing.ts";
 import {
@@ -85,14 +84,14 @@ function bodyOf({ body }: IDomDocument): IDomElement {
 /** Our elements for those of a document: the same one each time. */
 class Elements implements IElementContext {
   readonly isMac: boolean;
-  readonly #document: IDomDocument;
+  readonly document: IDomDocument;
   readonly #complete: IPageSettings["complete"];
   readonly #stage: ISwapStage;
   readonly placing: Placing;
   readonly #known = new WeakMap<IDomElement, AnyElement>();
 
   constructor(document: IDomDocument, { isMac, complete, stage }: IPageSettings) {
-    this.#document = document;
+    this.document = document;
     this.#stage = stage;
     this.isMac = isMac;
     this.#complete = complete;
@@ -111,18 +110,17 @@ class Elements implements IElementContext {
       element = createElement(kind, dom, this);
       this.#complete?.(element, dom);
       this.#known.set(dom, element);
-      origins.set(element, { dom, document: this.#document });
     }
     return element as WebPageElements[K];
   }
 
   body(): IElement<"body"> {
-    return this.of("body", bodyOf(this.#document));
+    return this.of("body", bodyOf(this.document));
   }
 
   /** Replaces all that the body contains. */
   fillBody(content: NewContent): void {
-    this.placing.fill(bodyOf(this.#document), content);
+    this.placing.fill(bodyOf(this.document), content);
   }
 
   readonly nearestTo = (node: unknown): AnyElement => {

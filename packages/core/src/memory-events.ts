@@ -48,7 +48,8 @@ export class MemoryEventTarget implements IDomEventTarget {
 
   /** Calls the listeners of now that are still there at their turn. */
   receive(type: string, event: IDomEvent): void {
-    const listeners = this.#listeners.get(type) ?? new Set();
+    const listeners = this.#listeners.get(type);
+    if (listeners === undefined) return;
     for (const listener of Array.from(listeners)) if (listeners.has(listener)) listener(event);
   }
 }

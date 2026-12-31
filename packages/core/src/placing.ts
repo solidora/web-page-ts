@@ -1,5 +1,6 @@
 import { ancestryOf } from "./ancestry.ts";
 import type { DomContent, IDomDocument, IDomElement } from "./dom.ts";
+import { originOf } from "./element.ts";
 import { moveAttributes, releaseAttributes } from "./held-attributes.ts";
 import { kindOf } from "./kinds.ts";
 import {
@@ -11,7 +12,6 @@ import {
   readList,
   readNewContent,
 } from "./new-elements.ts";
-import { origins } from "./origins.ts";
 import type { ISwapStage } from "./swap.ts";
 import type { AnyElement } from "./types.ts";
 import { assertString, describe } from "./validation.ts";
@@ -184,7 +184,11 @@ export class Placing {
   /** Creates what is new in `content`, ready to be put in `parent`. */
   #create(parent: IDomElement, content: NewContent): readonly DomContent[] {
     const all = createContent(this.#factory, parent, content);
-    for (const item of all) if (typeof item !== "string") moveAttributes(item, parent);
+    content.forEach((item, index) => {
+      // What only moves was taken with its attributes.
+      if (typeof item === "string" || "moved" in item) return;
+      moveAttributes(all[index] as IDomElement, parent);
+    });
     return all;
   }
 
@@ -200,7 +204,7 @@ export class Placing {
 
   /** @throws {TypeError} If `item` is one of our elements, but can't move in `parent`. */
   #findExisting(parent: IDomElement | undefined, item: object): IDomElement | undefined {
-    const origin = origins.get(item);
+    const origin = originOf(item);
     if (origin === undefined) return undefined;
     const { dom, document } = origin;
     if (document !== this.#context.document) {

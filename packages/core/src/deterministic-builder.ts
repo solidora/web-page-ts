@@ -3,7 +3,7 @@ import { createMemoryStage, MemoryDocument } from "./memory-document.ts";
 import { MemoryActor } from "./memory-actor.ts";
 import { type NewContent, readInitialBody } from "./new-elements.ts";
 import { createPage } from "./page.ts";
-import type { IManualWebPageProvider } from "./actor-types.ts";
+import type { ElementActor, IManualWebPageProvider } from "./actor-types.ts";
 import { configureWith, describe } from "./validation.ts";
 
 /** Which keyboard the actor has: on `"mac"`, `ControlOrMeta` is Command, and Control on `"pc"`. */
@@ -73,7 +73,11 @@ function createManualPage({ initialBody, keyboard }: ManualOptions): IManualWebP
     isMac,
     stage: createMemoryStage(document),
     initialBody,
-    complete: (element, dom) => Object.defineProperty(element, "actor", { value: actor.of(dom) }),
+    complete: (element, dom) => {
+      // Made when it is needed: a test acts on few of its elements.
+      let known: ElementActor | undefined;
+      Object.defineProperty(element, "actor", { get: () => (known ??= actor.of(dom)) });
+    },
   });
   Object.defineProperty(page, "actor", { value: actor.ofPage });
   return page as unknown as IManualWebPageProvider;
