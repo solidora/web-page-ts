@@ -18,17 +18,17 @@
     },
     "packages/addon-compat": {
       "name": "@solidora/web-page-addon-compat",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@solidora/web-page": "workspace:*",
       },
       "peerDependencies": {
-        "@solidora/web-page": "^0.1.0",
+        "@solidora/web-page": "^0.2.0",
       },
     },
     "packages/core": {
       "name": "@solidora/web-page",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "packages/test-e2e": {
       "name": "@solidora/web-page-test-e2e",
