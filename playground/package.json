@@ -3,13 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "npm run deterministic",
+    "start": "npm run deterministic && npm run compat-deterministic",
     "deterministic": "node deterministic.ts",
     "native": "vite",
-    "swap": "vite --open /swap.html"
+    "swap": "vite --open /swap.html",
+    "compat": "vite --open /compat.html",
+    "compat-deterministic": "node compat-deterministic.ts"
   },
   "dependencies": {
-    "@solidora/web-page": "0.2.0"
+    "@solidora/web-page": "0.2.0",
+    "@solidora/web-page-addon-compat": "0.1.0"
   },
   "devDependencies": {
     "vite": "7.3.8"
