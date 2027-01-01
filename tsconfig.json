@@ -8,7 +8,11 @@
     "skipLibCheck": true,
     "paths": {
       "@solidora/web-page/deterministic": ["./packages/core/src/deterministic"],
-      "@solidora/web-page": ["./packages/core/src"]
+      "@solidora/web-page": ["./packages/core/src"],
+      "@solidora/web-page-addon-compat/deterministic": [
+        "./packages/addon-compat/src/deterministic"
+      ],
+      "@solidora/web-page-addon-compat": ["./packages/addon-compat/src"]
     }
   },
   "include": ["*.ts", "scripts/**/*.ts"]

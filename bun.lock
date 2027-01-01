@@ -16,6 +16,16 @@
         "vitest": "catalog:",
       },
     },
+    "packages/addon-compat": {
+      "name": "@solidora/web-page-addon-compat",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@solidora/web-page": "workspace:*",
+      },
+      "peerDependencies": {
+        "@solidora/web-page": "^0.1.0",
+      },
+    },
     "packages/core": {
       "name": "@solidora/web-page",
       "version": "0.1.0",
@@ -24,6 +34,7 @@
       "name": "@solidora/web-page-test-e2e",
       "dependencies": {
         "@solidora/web-page": "workspace:*",
+        "@solidora/web-page-addon-compat": "workspace:*",
       },
       "devDependencies": {
         "@types/node": "20.4.10",
@@ -200,6 +211,8 @@
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.2", "", {}, "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA=="],
 
     "@solidora/web-page": ["@solidora/web-page@workspace:packages/core"],
+
+    "@solidora/web-page-addon-compat": ["@solidora/web-page-addon-compat@workspace:packages/addon-compat"],
 
     "@solidora/web-page-test-e2e": ["@solidora/web-page-test-e2e@workspace:packages/test-e2e"],
 

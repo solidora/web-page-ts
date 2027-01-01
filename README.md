@@ -20,7 +20,7 @@ It covers a small part of the DOM, with an API of its own.
 
 **`@solidora/web-page` is still in a PRE-MAJOR version and subject to BREAKING CHANGES!**
 
-See [packages/core](./packages/core) for the API and details.
+See [packages/core](./packages/core) for the API and details, and [packages/addon-compat](./packages/addon-compat) to keep the DOM's own names.
 
 ## Compatibility
 

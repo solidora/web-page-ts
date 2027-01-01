@@ -20,5 +20,19 @@
       }
     ]
   },
-  "publicPackages": ["@solidora/web-page"]
+  "publicPackages": ["@solidora/web-page", "@solidora/web-page-addon-compat"],
+  "overrides": [
+    {
+      "files": ["packages/addon-*/src/{index,deterministic}.ts"],
+      "rules": {
+        "duplicate-export-alias": "off"
+      }
+    },
+    {
+      "files": ["packages/addon-compat/src/{class-list,element,finder}.ts"],
+      "rules": {
+        "unused-class-member": "off"
+      }
+    }
+  ]
 }

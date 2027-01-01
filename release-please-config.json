@@ -17,6 +17,12 @@
       "component": "web-page",
       "initial-version": "0.1.0",
       "package-name": "@solidora/web-page"
+    },
+    "packages/addon-compat": {
+      "release-type": "node",
+      "component": "web-page-addon-compat",
+      "initial-version": "0.1.0",
+      "package-name": "@solidora/web-page-addon-compat"
     }
   }
 }

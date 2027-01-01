@@ -496,7 +496,11 @@ Some effects are not simulated: `press` sends the events of the keys, and never 
 
 ### Addons
 
-An addon gives the page something more, in production and in tests. Write a function that makes it, and give what it returns to `use()`, before the mode:
+An addon gives the page something more, in production and in tests:
+
+- [Compat addon](https://npmx.dev/package/@solidora/web-page-addon-compat) - keep the DOM's own names and types, with `page.compat.document`, while you move existing code.
+
+To make your own, write a function that makes it, and give what it returns to `use()`, before the mode:
 
 ```typescript
 import { createWebPageProvider, type IAddon } from "@solidora/web-page";
