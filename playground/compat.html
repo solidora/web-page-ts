@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Todo list, with the compat addon</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/compat.ts"></script>
+  </head>
+  <body>
+    <h1>Todo list, with the compat addon</h1>
+    <p>
+      The same page, but its code uses the names of the DOM, through
+      <code>page.compat.document</code>.
+    </p>
+    <p>
+      <label for="text">What to do</label>
+      <input id="text" autocomplete="off" autofocus />
+      <button id="add">Add</button>
+    </p>
+    <ul id="items"></ul>
+    <p id="left"></p>
+    <p class="help">
+      <kbd>Enter</kbd> adds, <kbd>Escape</kbd> empties the field, and <kbd>Ctrl</kbd>+<kbd
+        >Enter</kbd
+      >
+      (<kbd>⌘</kbd>+<kbd>Enter</kbd> on a Mac) ticks everything.
+    </p>
+    <p><a href="/">Back to the todo list</a></p>
+  </body>
+</html>
