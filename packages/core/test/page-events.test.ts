@@ -43,11 +43,11 @@ describe("the events of a manual page", () => {
     });
     page.body.on({ event: "pointerLeave", do: ({ position }) => log.push(`-${position.x}`) });
     page.get("button#save").on({ event: "pointerLeave", do: () => log.push("-save") });
-    page.get("button#save").actor.pointerMove();
-    page.actor.pointerLeave({ position: { x: 9 } });
-    page.actor.pointerLeave();
-    page.actor.pointerMove();
-    page.get("button#save").actor.pointerMove();
+    page.get("button#save").actor.perform({ action: "pointerMove" });
+    page.actor.perform({ action: "pointerLeave", with: { position: { x: 9 } } });
+    page.actor.perform({ action: "pointerLeave" });
+    page.actor.perform({ action: "pointerMove" });
+    page.get("button#save").actor.perform({ action: "pointerMove" });
     expect(log).toEqual(["-save", "-9", "+body body"]);
   });
 
@@ -58,12 +58,12 @@ describe("the events of a manual page", () => {
       event: "sizeChanged",
       do: (event) => sizes.push(event),
     });
-    page.actor.resize({ width: 1024, height: 768 });
-    page.actor.resize({ width: 400, height: 768 });
-    page.actor.resize({ width: 400, height: 768 });
-    page.actor.resize({ width: 400, height: 700 });
+    page.actor.perform({ action: "resize", with: { width: 1024, height: 768 } });
+    page.actor.perform({ action: "resize", with: { width: 400, height: 768 } });
+    page.actor.perform({ action: "resize", with: { width: 400, height: 768 } });
+    page.actor.perform({ action: "resize", with: { width: 400, height: 700 } });
     listener.dispose();
-    page.actor.resize({ width: 1, height: 1 });
+    page.actor.perform({ action: "resize", with: { width: 1, height: 1 } });
     expect(sizes).toEqual([
       { listenedElement: page.body, size: { width: 400, height: 768 } },
       { listenedElement: page.body, size: { width: 400, height: 700 } },
@@ -76,11 +76,11 @@ describe("the events of a manual page", () => {
     const sizes: unknown[] = [];
     const listener = text.on({ event: "sizeChanged", do: (event) => sizes.push(event) });
     text.on({ event: "sizeChanged", do: ({ size }) => sizes.push(size.height) });
-    page.get("button#save").actor.resize({ width: 1, height: 1 });
-    text.actor.resize({ width: 10, height: 20 });
-    text.actor.resize({ width: 10, height: 20 });
+    page.get("button#save").actor.perform({ action: "resize", with: { width: 1, height: 1 } });
+    text.actor.perform({ action: "resize", with: { width: 10, height: 20 } });
+    text.actor.perform({ action: "resize", with: { width: 10, height: 20 } });
     listener.dispose();
-    text.actor.resize({ width: 10, height: 30 });
+    text.actor.perform({ action: "resize", with: { width: 10, height: 30 } });
     expect(sizes).toEqual([{ listenedElement: text, size: { width: 10, height: 20 } }, 20, 30]);
   });
 
@@ -89,9 +89,13 @@ describe("the events of a manual page", () => {
     const error = new TypeError(
       `The width and the height must be numbers of pixels, not ${typeof side === "string" ? '"1"' : side}`,
     );
-    expect(() => actor.resize({ width: side as 1, height: 1 })).toThrow(error);
-    expect(() => body.actor.resize({ width: 1, height: side as 1 })).toThrow(error);
-    expect(() => actor.resize(null as never)).toThrow(
+    expect(() =>
+      actor.perform({ action: "resize", with: { width: side as 1, height: 1 } }),
+    ).toThrow(error);
+    expect(() =>
+      body.actor.perform({ action: "resize", with: { width: 1, height: side as 1 } }),
+    ).toThrow(error);
+    expect(() => actor.perform({ action: "resize", with: null as never })).toThrow(
       new TypeError("The size must be an object, not null"),
     );
   });
@@ -103,10 +107,10 @@ describe("the events of a manual page", () => {
       event: "visibilityChanged",
       do: ({ listenedElement, visible }) => log.push(listenedElement.kind, visible),
     });
-    page.actor.show();
-    page.actor.hide();
-    page.actor.hide();
-    page.actor.show();
+    page.actor.perform({ action: "show" });
+    page.actor.perform({ action: "hide" });
+    page.actor.perform({ action: "hide" });
+    page.actor.perform({ action: "show" });
     expect(log).toEqual(["body", false, "body", true]);
   });
 
@@ -119,18 +123,18 @@ describe("the events of a manual page", () => {
         log.push(`${listenedElement.kind} ${triggeringElement.kind} ${text}`),
     });
     const [text, name] = [page.get("p#text"), page.get("input#name")];
-    text.actor.selectText();
-    text.actor.selectText();
-    text.actor.selectText("y br");
-    name.actor.selectText("da");
-    name.actor.type("m");
-    name.actor.type("s");
-    name.actor.selectText();
-    page.get("button#save").actor.click();
-    page.get("a#help").actor.click();
-    text.actor.click();
-    text.actor.click();
-    page.get("button#save").actor.selectText();
+    text.actor.perform({ action: "selectText" });
+    text.actor.perform({ action: "selectText" });
+    text.actor.perform({ action: "selectText", with: "y br" });
+    name.actor.perform({ action: "selectText", with: "da" });
+    name.actor.perform({ action: "type", with: "m" });
+    name.actor.perform({ action: "type", with: "s" });
+    name.actor.perform({ action: "selectText" });
+    page.get("button#save").actor.perform({ action: "click" });
+    page.get("a#help").actor.perform({ action: "click" });
+    text.actor.perform({ action: "click" });
+    text.actor.perform({ action: "click" });
+    page.get("button#save").actor.perform({ action: "selectText" });
     expect(log).toEqual([
       "body p Buy bread",
       "body p y br",
@@ -139,8 +143,10 @@ describe("the events of a manual page", () => {
       "body input Adams",
       "body body ",
     ]);
-    expect(() => text.actor.selectText("milk")).toThrow(new Error(`This p hasn't the text "milk"`));
-    expect(() => text.actor.selectText(1 as never)).toThrow(
+    expect(() => text.actor.perform({ action: "selectText", with: "milk" })).toThrow(
+      new Error(`This p hasn't the text "milk"`),
+    );
+    expect(() => text.actor.perform({ action: "selectText", with: 1 as never })).toThrow(
       new TypeError("The text must be a string, not 1"),
     );
   });
@@ -148,11 +154,11 @@ describe("the events of a manual page", () => {
   it("keep the selection when the code skips what the pointer does", () => {
     const page = openManual();
     const onSelection = vi.fn();
-    page.get("p#text").actor.selectText();
+    page.get("p#text").actor.perform({ action: "selectText" });
     page.body.on({ event: "selectionChanged", do: onSelection });
     const text = page.get("p#text");
     text.on({ event: "pointerDown", do: ({ skipBrowserAction }) => skipBrowserAction() });
-    text.actor.click();
+    text.actor.perform({ action: "click" });
     expect(onSelection).not.toHaveBeenCalled();
   });
 
@@ -174,11 +180,13 @@ describe("the events of a manual page", () => {
       where: "img, video",
       do: ({ triggeringElement }) => log.push(`no ${triggeringElement.id}`),
     });
-    logo.actor.load();
-    logo.actor.failToLoad();
-    film.actor.failToLoad();
-    expect(film.actor).not.toHaveProperty("load");
-    expect(page.get("p#text").actor).not.toHaveProperty("failToLoad");
+    logo.actor.perform({ action: "load" });
+    logo.actor.perform({ action: "failToLoad" });
+    film.actor.perform({ action: "failToLoad" });
+    expect(() => film.actor.perform({ action: "load" as "click" })).toThrow(/^On this video, /);
+    expect(() => page.get("p#text").actor.perform({ action: "failToLoad" as "click" })).toThrow(
+      /^On this p, /,
+    );
     expect(log).toEqual(["logo", "itself /logo.png", "no logo", "no film"]);
   });
 
@@ -191,11 +199,11 @@ describe("the events of a manual page", () => {
         if (!isSaved) askToConfirm();
       },
     });
-    expect(page.actor.leave()).toEqual({ isConfirmationAsked: false });
+    expect(page.actor.perform({ action: "leave" })).toEqual({ isConfirmationAsked: false });
     isSaved = false;
-    expect(page.actor.leave()).toEqual({ isConfirmationAsked: true });
+    expect(page.actor.perform({ action: "leave" })).toEqual({ isConfirmationAsked: true });
     listener.dispose();
-    expect(page.actor.leave()).toEqual({ isConfirmationAsked: false });
+    expect(page.actor.perform({ action: "leave" })).toEqual({ isConfirmationAsked: false });
   });
 
   it("can't be about an element that isn't on the page", () => {
@@ -203,19 +211,21 @@ describe("the events of a manual page", () => {
     const logo = page.get("img#logo");
     logo.remove();
     const error = new Error("This img is not on the page: the actor can't see it");
-    expect(() => logo.actor.load()).toThrow(error);
-    expect(() => logo.actor.failToLoad()).toThrow(error);
-    expect(() => logo.actor.selectText()).toThrow(error);
-    expect(() => logo.actor.resize({ width: 1, height: 1 })).toThrow(error);
+    expect(() => logo.actor.perform({ action: "load" })).toThrow(error);
+    expect(() => logo.actor.perform({ action: "failToLoad" })).toThrow(error);
+    expect(() => logo.actor.perform({ action: "selectText" })).toThrow(error);
+    expect(() => logo.actor.perform({ action: "resize", with: { width: 1, height: 1 } })).toThrow(
+      error,
+    );
   });
 
   it("filter the key that goes up, whatever else is held", () => {
     const page = openManual();
     const keys: string[] = [];
     page.body.on({ event: "keyUp", key: "S", do: ({ key }) => keys.push(key) });
-    page.actor.press("Control+Shift+S");
-    page.actor.press("S");
-    page.actor.press("A");
+    page.actor.perform({ action: "press", with: "Control+Shift+S" });
+    page.actor.perform({ action: "press", with: "S" });
+    page.actor.perform({ action: "press", with: "A" });
     expect(keys).toEqual(["S", "s"]);
   });
 });

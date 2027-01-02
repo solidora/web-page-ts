@@ -28,19 +28,27 @@ page.create({
     { event: "keyDown", key: "Enter", do: open },
   ],
 });
+// In a test:
+page.get("input#name").actor.perform([
+  { action: "type", with: "Ada" },
+  { action: "press", with: "Enter" },
+]);
 ```
 
-| 0.2.0                                                                                                                          | 0.3.0                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| `onClick(handler)`, and each other `on...()`                                                                                   | `on({ event: "click", do: handler })`: the name without "on" |
-| `onClick("li", handler)`                                                                                                       | `on({ event: "click", where: "li", do: handler })`           |
-| `onKeyDown("Enter", handler)`                                                                                                  | `on({ event: "keyDown", key: "Enter", do: handler })`        |
-| `page.getAll()`, `page.onClick()` and the others                                                                               | `page.body.getAll()`, `page.body.on()`                       |
-| `element` and `target`, in an event                                                                                            | `listenedElement` and `triggeringElement`                    |
-| `element` is `undefined`, for a listener of the page                                                                           | `listenedElement` is the body                                |
-| `onClick: handler`, in a new element                                                                                           | `on: [{ event: "click", do: handler }]`                      |
-| `skipBrowserAction()`, on a change of value, and with `stop()` on the events that stay on their element, such as `onFocused()` | none: they did nothing                                       |
-| `IPointerEventReceiver`, `IKeyEventReceiver`, `IValueEventReceiver`, `IOwnEventReceiver`, etc.                                 | `IEventReceiver<"click" \| "pointerDown">`                   |
+| 0.2.0                                                                                                                         | 0.3.0                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `onClick(handler)`, and each other `on...()`                                                                                  | `on({ event: "click", do: handler })`: the name without "on"                                              |
+| `onClick("li", handler)`                                                                                                      | `on({ event: "click", where: "li", do: handler })`                                                        |
+| `onKeyDown("Enter", handler)`                                                                                                 | `on({ event: "keyDown", key: "Enter", do: handler })`                                                     |
+| `page.getAll()`, `page.onClick()` and the others                                                                              | `page.body.getAll()`, `page.body.on()`                                                                    |
+| `element` and `target`, in an event                                                                                           | `listenedElement` and `triggeringElement`                                                                 |
+| `element` is `undefined`, for a listener of the page                                                                          | `listenedElement` is the body                                                                             |
+| `onClick: handler`, in a new element                                                                                          | `on: [{ event: "click", do: handler }]`                                                                   |
+| `stop()`, in an event                                                                                                         | `stopPropagation()`                                                                                       |
+| `skipBrowserAction()`, on a change of value, and `stop()` too on the events that stay on their element, such as `onFocused()` | none: they did nothing                                                                                    |
+| `IPointerEventReceiver`, `IKeyEventReceiver`, `IValueEventReceiver`, `IOwnEventReceiver`, etc.                                | `IEventReceiver<"click" \| "pointerDown">`                                                                |
+| `actor.type("Ada")`, and each other method of an actor                                                                        | `actor.perform({ action: "type", with: "Ada" })`                                                          |
+| `IPageActor`, `IElementActor`, `ITextFieldActor`, `ISelectActor`                                                              | `PageActor`, `ElementActor<"li">`, `ElementActor<"input">`, `ElementActor<"select">`, or `IActor<"type">` |
 
 `page.body` now gets the events of all that the page displays, even around the `<body>` of HTML.
 

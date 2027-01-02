@@ -66,8 +66,8 @@ it("adds a task", () => {
     .create();
   new TaskList(page);
 
-  page.get("input#name").actor.type("Call Ada");
-  page.get("button#add").actor.click();
+  page.get("input#name").actor.perform({ action: "type", with: "Call Ada" });
+  page.get("button#add").actor.perform({ action: "click" });
 
   expect(page.body.getAll("ul#tasks > li")[0].content.text).toBe("Call Ada");
 });
@@ -114,7 +114,7 @@ Some things are worth knowing:
 
 - `page.compat.document` itself isn't the browser's `document`, which `element.ownerDocument` gives in production. Its lists, such as the one of `querySelectorAll`, are not a `NodeList` either, but their elements are the browser's own.
 - With `capture`, `document` only listens to `focus`, `blur`, `toggle`, `pointerenter` and `pointerleave`, as elements do in tests.
-- In tests, events come from the actor, such as `page.get("button#add").actor.click()`: `click`, `input`, `change`, `focus`, `blur`, `toggle`, `keydown`, `keyup`, `pointerdown`, `pointermove`, `pointerup`, `pointerenter` and `pointerleave`. Code can listen to others, such as `submit`, but nothing sends them in a test.
+- In tests, events come from the actor, such as `page.get("button#add").actor.perform({ action: "click" })`: `click`, `input`, `change`, `focus`, `blur`, `toggle`, `keydown`, `keyup`, `pointerdown`, `pointermove`, `pointerup`, `pointerenter` and `pointerleave`. Code can listen to others, such as `submit`, but nothing sends them in a test.
 - In tests, `toggle` is sent at once, for each change. A browser sends it a little later, and once for several changes in a row.
 - In tests, `style` only knows what the element itself was given, as it was written: there are no style sheets, a wrong value isn't refused, and `margin` doesn't change `marginLeft`.
 - In tests, there is no `window` and no global `HTMLElement`: code that uses them needs a browser.

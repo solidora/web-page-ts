@@ -116,10 +116,10 @@ it("adds, removes and saves tasks", () => {
   new TaskList(page, save);
 
   // do what a user does
-  page.get("input#name").actor.type("Call Ada");
-  page.get("button#add").actor.click();
-  page.body.getAll("ul#tasks > li")[0].actor.click(); // removes "Buy bread"
-  page.actor.press("Control+S");
+  page.get("input#name").actor.perform({ action: "type", with: "Call Ada" });
+  page.get("button#add").actor.perform({ action: "click" });
+  page.body.getAll("ul#tasks > li")[0].actor.perform({ action: "click" }); // removes "Buy bread"
+  page.actor.perform({ action: "press", with: "Control+S" });
 
   expect(save).toHaveBeenCalledWith(["Call Ada"]);
 });
@@ -167,10 +167,12 @@ it("draws while the button is down", () => {
   const canvas = page.get("canvas#drawing");
   const drawing = new Drawing(canvas);
 
-  canvas.actor.pointerDown();
-  page.actor.pointerMove({ position: { x: 50, y: 60 } });
-  page.actor.pointerUp();
-  page.actor.pointerMove({ position: { x: 70, y: 80 } });
+  canvas.actor.perform({ action: "pointerDown" });
+  page.actor.perform([
+    { action: "pointerMove", with: { position: { x: 50, y: 60 } } },
+    { action: "pointerUp" },
+    { action: "pointerMove", with: { position: { x: 70, y: 80 } } },
+  ]);
 
   expect(drawing.points).toEqual([[50, 60]]);
 });
@@ -178,10 +180,10 @@ it("draws while the button is down", () => {
 
 ## Page modes
 
-| Mode   | Behavior                                               | Typical use       | Note                                                        |
-| ------ | ------------------------------------------------------ | ----------------- | ----------------------------------------------------------- |
-| Native | The page that the code runs in                         | Production        | Needs a browser: elsewhere, `create()` throws               |
-| Manual | A page in memory, where your test does what a user can | Tests of the code | The listeners have all run when a method of `actor` returns |
+| Mode   | Behavior                                               | Typical use       | Note                                                      |
+| ------ | ------------------------------------------------------ | ----------------- | --------------------------------------------------------- |
+| Native | The page that the code runs in                         | Production        | Needs a browser: elsewhere, `create()` throws             |
+| Manual | A page in memory, where your test does what a user can | Tests of the code | The listeners have all run when `actor.perform()` returns |
 
 ```typescript
 createWebPageProvider().asNative().create(); // from "@solidora/web-page"
@@ -452,19 +454,19 @@ listener.dispose(); // stops listening
 
 `do` gets a single object, with the `listenedElement`, the `triggeringElement` that the event comes from, which can be inside of it, and more:
 
-| Events                                                                      | The object also has                                                                |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `"click"`, `"pointerDown"`, `"pointerMove"`, `"pointerUp"`                  | `position`, `button`, `buttonNumber`, `modifiers`, `stop()`, `skipBrowserAction()` |
-| `"pointerEnter"`, `"pointerLeave"`                                          | `position`, `button`, `buttonNumber`, `modifiers`                                  |
-| `"keyDown"`, `"keyUp"`                                                      | `key`, `isRepeated`, `modifiers`, `stop()`, `skipBrowserAction()`                  |
-| `"valueChanging"` (each character), `"valueChanged"` (once done)            | `value`, or `checked` for a checkbox and a radio button, and `stop()`              |
-| `"focused"`, `"unfocused"`                                                  |                                                                                    |
-| `"openChanged"`, for a `details`                                            | `open`                                                                             |
-| `"loaded"`, for `img`, `iframe`, `embed`, `object` and `track`              |                                                                                    |
-| `"loadFailed"`, for `img`, `audio`, `video`, `source`, `object` and `track` |                                                                                    |
-| `"sizeChanged"`                                                             | `size`, without `triggeringElement`                                                |
-| `"visibilityChanged"`, on `page.body`                                       | `visible`, without `triggeringElement`                                             |
-| `"selectionChanged"`, on `page.body`                                        | `text`                                                                             |
+| Events                                                                      | The object also has                                                                           |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `"click"`, `"pointerDown"`, `"pointerMove"`, `"pointerUp"`                  | `position`, `button`, `buttonNumber`, `modifiers`, `stopPropagation()`, `skipBrowserAction()` |
+| `"pointerEnter"`, `"pointerLeave"`                                          | `position`, `button`, `buttonNumber`, `modifiers`                                             |
+| `"keyDown"`, `"keyUp"`                                                      | `key`, `isRepeated`, `modifiers`, `stopPropagation()`, `skipBrowserAction()`                  |
+| `"valueChanging"` (each character), `"valueChanged"` (once done)            | `value`, or `checked` for a checkbox and a radio button, and `stopPropagation()`              |
+| `"focused"`, `"unfocused"`                                                  |                                                                                               |
+| `"openChanged"`, for a `details`                                            | `open`                                                                                        |
+| `"loaded"`, for `img`, `iframe`, `embed`, `object` and `track`              |                                                                                               |
+| `"loadFailed"`, for `img`, `audio`, `video`, `source`, `object` and `track` |                                                                                               |
+| `"sizeChanged"`                                                             | `size`, without `triggeringElement`                                                           |
+| `"visibilityChanged"`, on `page.body`                                       | `visible`, without `triggeringElement`                                                        |
+| `"selectionChanged"`, on `page.body`                                        | `text`                                                                                        |
 
 `skipBrowserAction()` skips what the browser would do by itself, such as following a link.
 
@@ -490,7 +492,7 @@ page.body.on({
 
 When the user clicks on a `<b>` in such a button, `listenedElement` is the button and `triggeringElement` is the `b`. The DOM calls the latter `target`.
 
-- Events with `stop()` go from their element to the parents, then to the body, until a listener calls it.
+- A click on a button is also a click on what contains it: the listeners of the button run first, then those of each parent, and those of `page.body` last. `event.stopPropagation()` keeps it from the parents that remain. This goes for all the events with `stopPropagation()`.
 - `"pointerEnter"`, `"pointerLeave"`, `"focused"`, `"unfocused"`, `"openChanged"`, `"loaded"` and `"loadFailed"` are about one element only: to hear those of the elements inside, a parent needs `where`.
 - `"sizeChanged"`, `"visibilityChanged"` and `"selectionChanged"` have no `where`, and neither do the listeners of a [new element](#new-elements) that is a plain object.
 
@@ -557,35 +559,46 @@ With 1,000 rows, showing the new version took 4 ms in Chrome and 9 ms in Firefox
 
 The actor does what a user can do on the page. Every element of a manual page has an `actor`:
 
-| Method                                      | On                          |
-| ------------------------------------------- | --------------------------- |
-| `actor.click()`                             | Every element               |
-| `actor.pointerDown()`                       | Every element               |
-| `actor.pointerMove()`, `actor.pointerUp()`  | Every element, and the page |
-| `actor.pointerLeave()`                      | The page                    |
-| `actor.press("Control+S")`                  | Every element, and the page |
-| `actor.type("Ada")`                         | `input` and `textarea`      |
-| `actor.selectOption("BE")`                  | `select`                    |
-| `actor.selectText("Ada")`                   | Every element               |
-| `actor.resize({ width: 400, height: 800 })` | Every element, and the page |
-| `actor.hide()`, `actor.show()`              | The page                    |
-| `actor.leave()`                             | The page                    |
-| `actor.load()`, `actor.failToLoad()`        | What can be loaded          |
+| Action                        | `with`                                      | On                          |
+| ----------------------------- | ------------------------------------------- | --------------------------- |
+| `"click"`                     | `{ position, modifiers }`, optional         | Every element               |
+| `"pointerDown"`               | `{ button, position, modifiers }`, optional | Every element               |
+| `"pointerUp"`                 | `{ button, position, modifiers }`, optional | Every element, and the page |
+| `"pointerMove"`               | `{ position, modifiers }`, optional         | Every element, and the page |
+| `"pointerLeave"`              | `{ position, modifiers }`, optional         | The page                    |
+| `"press"`                     | A shortcut, such as `"Control+S"`           | Every element, and the page |
+| `"type"`                      | The text                                    | `input` and `textarea`      |
+| `"selectOption"`              | The value of the option                     | `select`                    |
+| `"selectText"`                | The text, or nothing for all of it          | Every element               |
+| `"resize"`                    | `{ width, height }`                         | Every element, and the page |
+| `"hide"`, `"show"`, `"leave"` |                                             | The page                    |
+| `"load"`, `"failToLoad"`      |                                             | What can be loaded          |
 
-On the page, they act where the focus or the pointer is. Those of the pointer take a `position` and `modifiers`, and a `button` when one goes down or up (`"extra"` needs its `buttonNumber`). Those that send one event say whether the code skipped the action of the browser:
+`perform` does one action, or a list of them in this order:
 
 ```typescript
-page.get("canvas#drawing").actor.pointerDown({ position: { x: 5, y: 6 }, button: "secondary" });
-page.get("canvas#drawing").actor.pointerUp({ modifiers: { shift: true } });
-expect(page.actor.press("Control+S").isBrowserActionSkipped).toBe(true);
+page.get("canvas#drawing").actor.perform({ action: "pointerDown", with: { button: "secondary" } });
+page.get("input#name").actor.perform([
+  { action: "type", with: "Call Ada" },
+  { action: "press", with: "Enter" },
+]);
+```
+
+TypeScript only accepts what the element can get: `"type"` on a button doesn't compile.
+
+On the page, the actor acts where the focus or the pointer is. An `"extra"` button needs its `buttonNumber`. The actions that send one event say whether the code skipped the action of the browser, and a list gives the result of each:
+
+```typescript
+const save = page.actor.perform({ action: "press", with: "Control+S" });
+expect(save.isBrowserActionSkipped).toBe(true);
 ```
 
 There is no layout in memory, and nothing is loaded: `resize`, `load` and `failToLoad` are for your test to say what a browser would. `leave` stays on the page, and says whether the code asked to confirm:
 
 ```typescript
-page.get("img#logo").actor.failToLoad();
-page.actor.resize({ width: 400, height: 800 });
-expect(page.actor.leave().isConfirmationAsked).toBe(false);
+page.get("img#logo").actor.perform({ action: "failToLoad" });
+page.actor.perform({ action: "resize", with: { width: 400, height: 800 } });
+expect(page.actor.perform({ action: "leave" }).isConfirmationAsked).toBe(false);
 ```
 
 The actor does what a browser would let a user do: a click gives the focus, checks a checkbox, goes from a label to its field and opens a `details` from its `summary`, and a disabled button, or one in a disabled `fieldset`, has no click. An error thrown by one of your listeners goes up to the test.

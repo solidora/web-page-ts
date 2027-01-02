@@ -25,7 +25,7 @@ const nativeOnly: IAddon<{ readonly native: unknown }, INativeAddonHost> = {
 
 const manualOnly: IAddon<{ readonly press: () => void }, IManualAddonHost> = {
   name: "manual only",
-  attach: ({ page }) => ({ press: () => page.actor.press("Enter") }),
+  attach: ({ page }) => ({ press: () => page.actor.perform({ action: "press", with: "Enter" }) }),
 };
 
 afterEach(closeWindow);

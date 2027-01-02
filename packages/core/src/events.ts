@@ -159,7 +159,7 @@ export function listenToLeaving({ view }: IEventContext, listening: unknown): IE
 
 /** What the code can do to an event: one that stays on its element is also already done. */
 const methodsOf = ({ isOwn, isDone }: IEventDefinition, event: IDomEvent): object => ({
-  ...(!isOwn && { stop: () => event.stopPropagation() }),
+  ...(!isOwn && { stopPropagation: () => event.stopPropagation() }),
   ...(!isOwn && !isDone && { skipBrowserAction: () => event.preventDefault() }),
 });
 

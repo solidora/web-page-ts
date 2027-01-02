@@ -17,7 +17,7 @@ export interface IElementEvent<TElement = AnyElement> {
 /** What goes from its element to the parents, then to the body. */
 export interface IStoppableEvent<TElement = AnyElement> extends IElementEvent<TElement> {
   /** Stops the event here: the parents and the body don't get it. */
-  readonly stop: () => void;
+  readonly stopPropagation: () => void;
 }
 
 /** What the browser answers to by itself. */

@@ -63,7 +63,7 @@ describe("what tests don't have yet", () => {
     const page = openPage();
     const listener = vi.fn<(event: Event) => void>();
     page.compat.document.addEventListener("click", listener);
-    page.get("button#save").actor.click();
+    page.get("button#save").actor.perform({ action: "click" });
     expect(() => listener.mock.calls[0][0].timeStamp).toThrow(
       `"timeStamp" of a "click" event ${README}`,
     );
@@ -106,9 +106,10 @@ describe("the document of a manual page", () => {
     save.addEventListener("pointerdown", (event) => {
       log.push([event.clientX, event.button, event.shiftKey, event.defaultPrevented]);
     });
-    page
-      .get("button#save")
-      .actor.pointerDown({ position: { x: 3 }, button: "secondary", modifiers: { shift: true } });
+    page.get("button#save").actor.perform({
+      action: "pointerDown",
+      with: { position: { x: 3 }, button: "secondary", modifiers: { shift: true } },
+    });
     expect(log).toEqual(["main", [3, 2, true, true]]);
   });
 
@@ -117,7 +118,7 @@ describe("the document of a manual page", () => {
     page.compat.document.addEventListener("click", () => {
       throw new Error("Oops");
     });
-    expect(() => page.get("button#save").actor.click()).toThrow("Oops");
+    expect(() => page.get("button#save").actor.perform({ action: "click" })).toThrow("Oops");
   });
 
   it("can be awaited, compared and written by a test runner", async () => {

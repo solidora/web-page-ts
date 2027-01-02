@@ -37,8 +37,8 @@ export const done: Promise<void> = scenario({
       event.preventDefault();
     };
     page.compat.document.addEventListener("click", listen, { once: true });
-    check(task.actor.click().isBrowserActionSkipped, "skipped");
-    task.actor.click();
+    check(task.actor.perform({ action: "click" }).isBrowserActionSkipped, "skipped");
+    task.actor.perform({ action: "click" });
     check(clicks === 1, "only once");
   },
   "what it doesn't have says so": () => {

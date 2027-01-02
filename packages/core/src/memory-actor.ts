@@ -13,15 +13,15 @@ import {
   readShortcut,
 } from "./shortcut.ts";
 import type {
+  ActionName,
   ElementActor,
-  IElementActor,
-  IPageActor,
-  IPointerOptions,
-  ISelectActor,
-  ITextFieldActor,
   IActionResult,
+  IPointerOptions,
+  PageActionName,
+  PageActor,
   PointerButtonOptions,
 } from "./actor-types.ts";
+import { actorOf, type Performers } from "./actor.ts";
 import { assertObject, assertString, describe } from "./validation.ts";
 import { NOTHING_SELECTED } from "./view.ts";
 
@@ -195,8 +195,8 @@ export class MemoryActor {
   }
 
   /** What to give to the test for the whole page. */
-  get ofPage(): IPageActor {
-    return Object.freeze({
+  get ofPage(): PageActor {
+    return actorOf<PageActionName>("the page", {
       press: (shortcut) => this.#press(readShortcut(shortcut, this.#isMac)),
       pointerMove: (options) => this.#move(options),
       pointerUp: (options) => this.#release(options),
@@ -205,7 +205,7 @@ export class MemoryActor {
       hide: () => this.#view.setVisible(false),
       show: () => this.#view.setVisible(true),
       leave: () => Object.freeze({ isConfirmationAsked: this.#view.leave() }),
-    } satisfies IPageActor);
+    } satisfies Performers<PageActionName>);
   }
 
   /** What to give to the test for `dom`, an element of the document of this actor. */
@@ -215,7 +215,7 @@ export class MemoryActor {
       this.#pointAt(element);
       return act();
     };
-    const actor: IElementActor = {
+    return actorOf<ActionName>(`this ${element.kind}`, {
       press: (shortcut) => {
         const keys = readShortcut(shortcut, this.#isMac);
         this.#focus(element);
@@ -230,22 +230,26 @@ export class MemoryActor {
         this.#assertIsOnPage(element);
         this.#view.resizeElement(element, readSize(size));
       },
-    };
-    if (isTextField(element)) {
-      const type = (text: string): void => this.#type(element, text);
-      return Object.freeze({ ...actor, type } satisfies ITextFieldActor);
-    }
-    if (element.kind === "select") {
-      const selectOption = (value: string): void => this.#selectOption(element, value);
-      return Object.freeze({ ...actor, selectOption } satisfies ISelectActor);
-    }
-    return Object.freeze({
-      ...actor,
+      ...this.#actionsOfField(element),
+      ...this.#loadingOf(element),
+    });
+  }
+
+  /** What the actor can do on a field. */
+  #actionsOfField(element: MemoryElement): Partial<Performers<ActionName>> {
+    if (isTextField(element)) return { type: (text) => this.#type(element, text) };
+    if (element.kind !== "select") return {};
+    return { selectOption: (value) => this.#selectOption(element, value) };
+  }
+
+  /** What the actor can say of an element that loads something. */
+  #loadingOf(element: MemoryElement): Partial<Performers<ActionName>> {
+    return {
       ...(LOADING_KINDS.includes(element.kind) && { load: () => this.#tell(element, "load") }),
       ...(FAILING_KINDS.includes(element.kind) && {
         failToLoad: () => this.#tell(element, "error"),
       }),
-    });
+    };
   }
 
   #tell(element: MemoryElement, type: "load" | "error"): void {

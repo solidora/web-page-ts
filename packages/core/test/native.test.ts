@@ -75,7 +75,7 @@ describe("native events", () => {
       triggeringElement: save,
       modifiers: { control: true, alt: false, shift: true, meta: false },
       skipBrowserAction: expect.any(Function),
-      stop: expect.any(Function),
+      stopPropagation: expect.any(Function),
     };
     expect(onKey.mock.calls).toEqual(
       Array.from({ length: 2 }, () => [{ ...common, key: "S", isRepeated: true }]),
@@ -98,7 +98,7 @@ describe("native events", () => {
     name.on({ event: "click", do: (event) => event.skipBrowserAction() });
     expect(send(window, "name", create("click"))).toBe(false);
     expect(onPage).toHaveBeenCalledTimes(2);
-    name.on({ event: "valueChanged", do: (event) => event.stop() });
+    name.on({ event: "valueChanged", do: (event) => event.stopPropagation() });
     expect(send(window, "name", create("change"))).toBe(true);
     expect(onPage).toHaveBeenCalledTimes(2);
   });

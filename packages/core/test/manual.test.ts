@@ -56,8 +56,8 @@ describe("the pointer", () => {
   it("clicks, which gives the focus", () => {
     expect(
       logOf(form, (page) => {
-        page.get("button#save").actor.click();
-        page.get("span#icon").actor.click();
+        page.get("button#save").actor.perform({ action: "click" });
+        page.get("span#icon").actor.perform({ action: "click" });
       }),
     ).toBe(
       "pointerdown:save focus:save pointerup:save click:save pointerdown:icon pointerup:icon click:icon",
@@ -67,8 +67,8 @@ describe("the pointer", () => {
   it("takes the focus away when it clicks elsewhere", () => {
     expect(
       logOf(form, (page) => {
-        page.get("input#name").actor.click();
-        page.get("li#one").actor.click();
+        page.get("input#name").actor.perform({ action: "click" });
+        page.get("li#one").actor.perform({ action: "click" });
       }),
     ).toBe(
       "pointerdown:name focus:name pointerup:name click:name=z pointerdown:one blur:name pointerup:one click:one=undefined",
@@ -79,9 +79,9 @@ describe("the pointer", () => {
     expect(
       logOf(form, (page) => {
         page.get("input#name").focus();
-        const result = page.get("button#off").actor.click();
+        const result = page.get("button#off").actor.perform({ action: "click" });
         expect(result).toEqual({ isBrowserActionSkipped: false });
-        page.get("span#offIcon").actor.click();
+        page.get("span#offIcon").actor.perform({ action: "click" });
       }),
     ).toBe(
       "focus:name pointerdown:off blur:name pointerup:off pointerdown:offIcon pointerup:offIcon",
@@ -91,9 +91,9 @@ describe("the pointer", () => {
   it("doesn't give the focus when the code prevents it", () => {
     const { log, page } = preventing("pointerDown");
     const { actor } = page.get("button#save");
-    expect(actor.pointerDown()).toEqual({ isBrowserActionSkipped: true });
-    expect(actor.pointerUp()).toEqual({ isBrowserActionSkipped: false });
-    expect(actor.click()).toEqual({ isBrowserActionSkipped: false });
+    expect(actor.perform({ action: "pointerDown" })).toEqual({ isBrowserActionSkipped: true });
+    expect(actor.perform({ action: "pointerUp" })).toEqual({ isBrowserActionSkipped: false });
+    expect(actor.perform({ action: "click" })).toEqual({ isBrowserActionSkipped: false });
     expect(log).not.toContain("focus:save");
     expect(log.filter((event) => event === "click:save")).toHaveLength(2);
   });
@@ -102,8 +102,8 @@ describe("the pointer", () => {
     expect(
       logOf(form, (page) => {
         const done = page.get("checkbox#done");
-        done.actor.click();
-        done.actor.click();
+        done.actor.perform({ action: "click" });
+        done.actor.perform({ action: "click" });
       }),
     ).toBe(
       "pointerdown:done focus:done pointerup:done click:done=true input:done=true change:done=true pointerdown:done pointerup:done click:done=false input:done=false change:done=false",
@@ -114,8 +114,8 @@ describe("the pointer", () => {
     expect(
       logOf(form, (page) => {
         const blue = page.get("radio#blue");
-        blue.actor.click();
-        blue.actor.click();
+        blue.actor.perform({ action: "click" });
+        blue.actor.perform({ action: "click" });
         expect(page.get("radio#red").checked).toBe(false);
       }),
     ).toBe(
@@ -128,11 +128,11 @@ describe("the pointer", () => {
     const done = page.get("checkbox#done");
     const red = page.get("radio#red");
     const blue = page.get("radio#blue");
-    expect(done.actor.click()).toEqual({ isBrowserActionSkipped: true });
-    blue.actor.click();
+    expect(done.actor.perform({ action: "click" })).toEqual({ isBrowserActionSkipped: true });
+    blue.actor.perform({ action: "click" });
     expect([done.checked, red.checked, blue.checked]).toEqual([false, true, false]);
     red.checked = false;
-    blue.actor.click();
+    blue.actor.perform({ action: "click" });
     expect([red.checked, blue.checked]).toEqual([false, false]);
     expect(log.filter((event) => /^(input|change)/.test(event))).toEqual([]);
   });
@@ -140,10 +140,10 @@ describe("the pointer", () => {
   it("clicks on what contains both ends of a drag", () => {
     expect(
       logOf(form, (page) => {
-        page.get("li#one").actor.pointerDown();
-        page.get("li#two").actor.pointerMove();
-        page.actor.pointerUp();
-        page.actor.pointerUp();
+        page.get("li#one").actor.perform({ action: "pointerDown" });
+        page.get("li#two").actor.perform({ action: "pointerMove" });
+        page.actor.perform({ action: "pointerUp" });
+        page.actor.perform({ action: "pointerUp" });
       }),
     ).toBe("pointerdown:one pointermove:two pointerup:two click:list pointerup:two");
   });
@@ -166,17 +166,17 @@ describe("the pointer", () => {
       do: ({ button, buttonNumber }) => buttons.push(button, buttonNumber),
     });
     const { actor } = page.get("li#one");
-    actor.pointerDown({ button: "secondary" });
-    actor.pointerUp({ button: "secondary" });
+    actor.perform({ action: "pointerDown", with: { button: "secondary" } });
+    actor.perform({ action: "pointerUp", with: { button: "secondary" } });
     expect(onClick).not.toHaveBeenCalled();
-    actor.pointerDown({ button: "secondary" });
-    actor.pointerUp();
+    actor.perform({ action: "pointerDown", with: { button: "secondary" } });
+    actor.perform({ action: "pointerUp" });
     expect(onClick).not.toHaveBeenCalled();
-    actor.pointerDown();
-    actor.pointerUp({ button: "extra", buttonNumber: 5 });
+    actor.perform({ action: "pointerDown" });
+    actor.perform({ action: "pointerUp", with: { button: "extra", buttonNumber: 5 } });
     expect(onClick).not.toHaveBeenCalled();
-    actor.pointerMove();
-    actor.pointerUp();
+    actor.perform({ action: "pointerMove" });
+    actor.perform({ action: "pointerUp" });
     const secondary = ["secondary", 3];
     const primary = ["primary", 1];
     expect(buttons).toEqual([
@@ -197,11 +197,11 @@ describe("the pointer", () => {
     page.body.on({ event: "pointerMove", do: write });
     page.body.on({ event: "click", do: write });
     const one = page.get("li#one");
-    page.actor.pointerMove();
-    one.actor.pointerMove({ position: { x: 5, y: 6 } });
-    page.actor.pointerMove({ position: { x: 7 } });
-    one.actor.click();
-    one.actor.click({ position: { y: 1 } });
+    page.actor.perform({ action: "pointerMove" });
+    one.actor.perform({ action: "pointerMove", with: { position: { x: 5, y: 6 } } });
+    page.actor.perform({ action: "pointerMove", with: { position: { x: 7 } } });
+    one.actor.perform({ action: "click" });
+    one.actor.perform({ action: "click", with: { position: { y: 1 } } });
     expect(events).toEqual([
       { position: { x: 0, y: 0 }, triggeringElement: page.body },
       { position: { x: 5, y: 6 }, triggeringElement: one },
@@ -216,8 +216,8 @@ describe("the pointer", () => {
       logOf(form, (page) => {
         const one = page.get("li#one");
         one.on({ event: "pointerDown", do: () => one.remove() });
-        one.actor.click();
-        page.actor.pointerMove();
+        one.actor.perform({ action: "click" });
+        page.actor.perform({ action: "pointerMove" });
       }),
     ).toBe("pointerdown:one pointerup:body pointermove:body");
   });
@@ -232,11 +232,11 @@ describe("the pointer", () => {
       },
     });
     const { actor } = page.get("li#one");
-    actor.click();
-    actor.click({ modifiers: { control: true } });
-    actor.click({ modifiers: { alt: true } });
-    actor.click({ modifiers: { shift: true } });
-    actor.click({ modifiers: { meta: true } });
+    actor.perform({ action: "click" });
+    actor.perform({ action: "click", with: { modifiers: { control: true } } });
+    actor.perform({ action: "click", with: { modifiers: { alt: true } } });
+    actor.perform({ action: "click", with: { modifiers: { shift: true } } });
+    actor.perform({ action: "click", with: { modifiers: { meta: true } } });
     expect(held).toEqual(["0000", "1000", "0100", "0010", "0001"]);
   });
 
@@ -245,10 +245,10 @@ describe("the pointer", () => {
     const one = page.get("li#one");
     one.remove();
     const error = new Error("This li is not on the page: the actor can't see it");
-    for (const act of ["click", "pointerDown", "pointerMove", "pointerUp"] as const) {
-      expect(() => one.actor[act]()).toThrow(error);
+    for (const action of ["click", "pointerDown", "pointerMove", "pointerUp"] as const) {
+      expect(() => one.actor.perform({ action })).toThrow(error);
     }
-    expect(() => page.create("input").actor.press("Enter")).toThrow(
+    expect(() => page.create("input").actor.perform({ action: "press", with: "Enter" })).toThrow(
       new Error("This input is not on the page: the actor can't see it"),
     );
   });
@@ -283,8 +283,8 @@ describe("labels", () => {
   it("send the click to their field", () => {
     expect(
       logOf(labels, (page) => {
-        page.get("label#forDone").actor.click();
-        page.get("label#forName").actor.click();
+        page.get("label#forDone").actor.perform({ action: "click" });
+        page.get("label#forName").actor.perform({ action: "click" });
       }),
     ).toBe(
       "pointerdown:forDone pointerup:forDone click:forDone focus:done click:done=true input:done=true change:done=true pointerdown:forName blur:done pointerup:forName click:forName focus:name click:name=z",
@@ -294,8 +294,8 @@ describe("labels", () => {
   it("send the click to the field that they contain, once", () => {
     expect(
       logOf(labels, (page) => {
-        page.get("b#bold").actor.click();
-        page.get("checkbox#inside").actor.click();
+        page.get("b#bold").actor.perform({ action: "click" });
+        page.get("checkbox#inside").actor.perform({ action: "click" });
       }),
     ).toBe(
       "pointerdown:bold pointerup:bold click:bold focus:inside click:inside=true input:inside=true change:inside=true pointerdown:inside pointerup:inside click:inside=false input:inside=false change:inside=false",
@@ -304,9 +304,9 @@ describe("labels", () => {
 
   it("do nothing without a field that can be used", () => {
     for (const id of ["forOff", "forList", "forNone", "empty"]) {
-      expect(logOf(labels, (page) => page.get("label", { id }).actor.click())).toBe(
-        `pointerdown:${id} pointerup:${id} click:${id}`,
-      );
+      expect(
+        logOf(labels, (page) => page.get("label", { id }).actor.perform({ action: "click" })),
+      ).toBe(`pointerdown:${id} pointerup:${id} click:${id}`);
     }
   });
 
@@ -318,7 +318,7 @@ describe("labels", () => {
         if (event.triggeringElement.kind === "label") event.skipBrowserAction();
       },
     });
-    page.get("label#forDone").actor.click();
+    page.get("label#forDone").actor.perform({ action: "click" });
     expect(page.get("checkbox#done").checked).toBe(false);
   });
 });
@@ -327,8 +327,8 @@ describe("the keyboard", () => {
   it("types one character after the other, then leaves the field", () => {
     expect(
       logOf(form, (page) => {
-        page.get("input#name").actor.type("aB");
-        page.get("button#save").actor.click();
+        page.get("input#name").actor.perform({ action: "type", with: "aB" });
+        page.get("button#save").actor.perform({ action: "click" });
       }),
     ).toBe(
       "focus:name keydown:name[a] input:name=za keyup:name[a] keydown:name[B] input:name=zaB keyup:name[B] pointerdown:save change:name=zaB blur:name focus:save pointerup:save click:save",
@@ -338,8 +338,8 @@ describe("the keyboard", () => {
   it("uses Enter for a new line, which ends the change of an input", () => {
     expect(
       logOf(form, (page) => {
-        page.get("input#name").actor.type("a\n");
-        page.get("textarea#notes").actor.type("b\n");
+        page.get("input#name").actor.perform({ action: "type", with: "a\n" });
+        page.get("textarea#notes").actor.perform({ action: "type", with: "b\n" });
       }),
     ).toBe(
       "focus:name keydown:name[a] input:name=za keyup:name[a] keydown:name[Enter] change:name=za keyup:name[Enter] blur:name focus:notes keydown:notes[b] input:notes=b keyup:notes[b] keydown:notes[Enter] input:notes=b\n keyup:notes[Enter]",
@@ -350,7 +350,7 @@ describe("the keyboard", () => {
     const page = createPage(form);
     const shifted: boolean[] = [];
     page.body.on({ event: "keyDown", do: ({ modifiers }) => shifted.push(modifiers.shift) });
-    page.get("input#name").actor.type("aB?");
+    page.get("input#name").actor.perform({ action: "type", with: "aB?" });
     expect(shifted).toEqual([false, true, false]);
   });
 
@@ -359,7 +359,7 @@ describe("the keyboard", () => {
     const keys: string[] = [];
     page.body.on({ event: "keyDown", do: ({ key }) => keys.push(key) });
     const notes = page.get("textarea#notes");
-    notes.actor.type("é🎉");
+    notes.actor.perform({ action: "type", with: "é🎉" });
     expect(keys).toEqual(["é", "🎉"]);
     expect(notes.value).toBe("é🎉");
   });
@@ -375,7 +375,7 @@ describe("the keyboard", () => {
       },
     });
     const name = page.get("input#name");
-    name.actor.type("ab\n");
+    name.actor.perform({ action: "type", with: "ab\n" });
     expect(name.value).toBe("zb");
     expect(log.filter((event) => event.startsWith("change"))).toEqual([]);
   });
@@ -385,11 +385,11 @@ describe("the keyboard", () => {
     const onChange = vi.fn();
     page.body.on({ event: "valueChanged", do: onChange });
     const name = page.get("input#name");
-    name.actor.type("a");
+    name.actor.perform({ action: "type", with: "a" });
     name.value = "z";
     name.unfocus();
     expect(onChange).not.toHaveBeenCalled();
-    name.actor.type("a");
+    name.actor.perform({ action: "type", with: "a" });
     name.value = "other";
     name.unfocus();
     name.focus();
@@ -403,7 +403,7 @@ describe("the keyboard", () => {
     const notes = page.get("textarea#notes");
     name.on({ event: "valueChanging", do: () => notes.focus() });
     notes.on({ event: "valueChanging", do: () => page.get("button#save").focus() });
-    name.actor.type("abc");
+    name.actor.perform({ action: "type", with: "abc" });
     expect([name.value, notes.value]).toEqual(["za", "b"]);
   });
 
@@ -414,7 +414,7 @@ describe("the keyboard", () => {
     const code = page.get("input#code");
     const onInput = vi.fn();
     code.on({ event: "valueChanging", do: onInput });
-    code.actor.type("1");
+    code.actor.perform({ action: "type", with: "1" });
     expect(code.value).toBe("42");
     expect(onInput).not.toHaveBeenCalled();
   });
@@ -423,15 +423,15 @@ describe("the keyboard", () => {
     const page = createPage(form);
     const name = page.get("input#name");
     name.disabled = true;
-    expect(() => name.actor.type("a")).toThrow(
+    expect(() => name.actor.perform({ action: "type", with: "a" })).toThrow(
       new Error("This input is disabled: the actor can't use the keyboard on it"),
     );
-    expect(() => page.get("li#one").actor.press("Enter")).toThrow(
+    expect(() => page.get("li#one").actor.perform({ action: "press", with: "Enter" })).toThrow(
       new Error("This li can't have the focus: the actor can't use the keyboard on it"),
     );
-    expect(() => page.get("textarea#notes").actor.type(1 as never)).toThrow(
-      new TypeError("The text must be a string, not 1"),
-    );
+    expect(() =>
+      page.get("textarea#notes").actor.perform({ action: "type", with: 1 as never }),
+    ).toThrow(new TypeError("The text must be a string, not 1"));
   });
 
   it("presses the modifiers first, on the element with the focus or the body", () => {
@@ -450,9 +450,9 @@ describe("the keyboard", () => {
       };
     page.body.on({ event: "keyDown", do: write("down") });
     page.body.on({ event: "keyUp", do: write("up") });
-    page.actor.press("Control+Alt+Shift+K");
-    page.get("input#name").actor.press("Space");
-    page.actor.press("Meta+7");
+    page.actor.perform({ action: "press", with: "Control+Alt+Shift+K" });
+    page.get("input#name").actor.perform({ action: "press", with: "Space" });
+    page.actor.perform({ action: "press", with: "Meta+7" });
     expect(log).toEqual([
       "down body Control control",
       "down body Alt control+alt",
@@ -476,17 +476,26 @@ describe("the keyboard", () => {
     const page = createPage(form);
     const keys: string[] = [];
     page.body.on({ event: "keyUp", do: ({ key }) => keys.push(key) });
-    for (const shortcut of ["S", "F1", "Enter"] as const) page.actor.press(shortcut);
+    for (const shortcut of ["S", "F1", "Enter"] as const)
+      page.actor.perform({ action: "press", with: shortcut });
     expect(keys).toEqual(["s", "F1", "Enter"]);
   });
 
   it("says whether the code prevented the key", () => {
     const page = createPage(form);
     page.body.on({ event: "keyDown", key: "Control+S", do: (event) => event.skipBrowserAction() });
-    expect(page.actor.press("Control+S")).toEqual({ isBrowserActionSkipped: true });
-    expect(page.actor.press("S")).toEqual({ isBrowserActionSkipped: false });
-    expect(() => page.actor.press("control+s" as "S")).toThrow(TypeError);
-    expect(() => page.get("input#name").actor.press("s" as "S")).toThrow(TypeError);
+    expect(page.actor.perform({ action: "press", with: "Control+S" })).toEqual({
+      isBrowserActionSkipped: true,
+    });
+    expect(page.actor.perform({ action: "press", with: "S" })).toEqual({
+      isBrowserActionSkipped: false,
+    });
+    expect(() => page.actor.perform({ action: "press", with: "control+s" as "S" })).toThrow(
+      TypeError,
+    );
+    expect(() =>
+      page.get("input#name").actor.perform({ action: "press", with: "s" as "S" }),
+    ).toThrow(TypeError);
   });
 
   it.each([
@@ -498,10 +507,14 @@ describe("the keyboard", () => {
       .create();
     const shortcuts: Shortcut[] = ["ControlOrMeta+S", "Control+S", "Meta+S", "S"];
     const expected = ["ControlOrMeta+S", main];
-    expect(countShortcuts(page, shortcuts, () => page.actor.press(main))).toEqual(expected);
-    expect(countShortcuts(page, shortcuts, () => page.actor.press("ControlOrMeta+S"))).toEqual(
-      expected,
-    );
+    expect(
+      countShortcuts(page, shortcuts, () => page.actor.perform({ action: "press", with: main })),
+    ).toEqual(expected);
+    expect(
+      countShortcuts(page, shortcuts, () =>
+        page.actor.perform({ action: "press", with: "ControlOrMeta+S" }),
+      ),
+    ).toEqual(expected);
   });
 });
 
@@ -523,20 +536,20 @@ describe("a disabled group", () => {
       );
 
   it.each(["first", "on"])("lets the actor click on the button %j", (id) => {
-    expect(logOf(groups, (page) => page.get("button", { id }).actor.click())).toBe(
-      `pointerdown:${id} focus:${id} pointerup:${id} click:${id}`,
-    );
+    expect(
+      logOf(groups, (page) => page.get("button", { id }).actor.perform({ action: "click" })),
+    ).toBe(`pointerdown:${id} focus:${id} pointerup:${id} click:${id}`);
   });
 
   it("has no click nor focus on the fields inside, but on the others elements", () => {
     const log = logOf(groups, (page) => {
-      page.get("button#second").actor.click();
-      page.get("button#in").actor.click();
-      page.get("checkbox#done").actor.click();
-      page.get("p#text").actor.click();
+      page.get("button#second").actor.perform({ action: "click" });
+      page.get("button#in").actor.perform({ action: "click" });
+      page.get("checkbox#done").actor.perform({ action: "click" });
+      page.get("p#text").actor.perform({ action: "click" });
       expect(page.get("checkbox#done").checked).toBe(false);
       expect(page.get("checkbox#done").disabled).toBe(false);
-      expect(() => page.get("input#name").actor.type("a")).toThrow(
+      expect(() => page.get("input#name").actor.perform({ action: "type", with: "a" })).toThrow(
         "This input is disabled: the actor can't use the keyboard on it",
       );
     });
@@ -547,7 +560,7 @@ describe("a disabled group", () => {
   it("lets the actor use its fields once it is enabled", () => {
     const page = createPage(groups);
     page.get("fieldset#off").disabled = false;
-    page.get("input#name").actor.type("a");
+    page.get("input#name").actor.perform({ action: "type", with: "a" });
     expect(page.get("input#name").value).toBe("a");
   });
 
@@ -562,9 +575,11 @@ describe("a disabled group", () => {
       ),
     );
     const city = page.get("select#city");
-    expect(() => city.actor.selectOption("b")).toThrow('This select has no option "b"');
+    expect(() => city.actor.perform({ action: "selectOption", with: "b" })).toThrow(
+      'This select has no option "b"',
+    );
     page.get("optgroup#group").disabled = false;
-    city.actor.selectOption("b");
+    city.actor.perform({ action: "selectOption", with: "b" });
     expect(city.value).toBe("b");
   });
 });
@@ -583,8 +598,8 @@ describe("selectOption", () => {
       logOf(countries, (page) => {
         const country = page.get("select#country");
         expect(country.value).toBe("BE");
-        country.actor.selectOption("BE");
-        country.actor.selectOption("FR");
+        country.actor.perform({ action: "selectOption", with: "BE" });
+        country.actor.perform({ action: "selectOption", with: "FR" });
         expect(country.value).toBe("FR");
       }),
     ).toBe("focus:country input:country=FR change:country=FR");
@@ -593,12 +608,16 @@ describe("selectOption", () => {
   it("can't choose what isn't there or is disabled", () => {
     const page = createPage(countries);
     const country = page.get("select#country");
-    expect(() => country.actor.selectOption("NL")).toThrow(
+    expect(() => country.actor.perform({ action: "selectOption", with: "NL" })).toThrow(
       new Error('This select has no option "NL" that the actor can choose'),
     );
-    expect(() => country.actor.selectOption("XX")).toThrow(/has no option "XX"/);
+    expect(() => country.actor.perform({ action: "selectOption", with: "XX" })).toThrow(
+      /has no option "XX"/,
+    );
     country.disabled = true;
-    expect(() => country.actor.selectOption("FR")).toThrow(/^This select is disabled/);
+    expect(() => country.actor.perform({ action: "selectOption", with: "FR" })).toThrow(
+      /^This select is disabled/,
+    );
   });
 });
 
@@ -615,12 +634,12 @@ describe("events", () => {
       do: ({ triggeringElement }) => log.push(`list, from ${triggeringElement.id}`),
     });
     one.on({ event: "click", do: () => log.push("one") });
-    one.actor.click();
+    one.actor.perform({ action: "click" });
     expect(log).toEqual(["one", "list, from one", "body", "body again"]);
     log.length = 0;
-    list.on({ event: "click", do: (event) => event.stop() });
+    list.on({ event: "click", do: (event) => event.stopPropagation() });
     list.on({ event: "click", do: () => log.push("list again") });
-    one.actor.click();
+    one.actor.perform({ action: "click" });
     expect(log).toEqual(["one", "list, from one", "list again"]);
   });
 
@@ -630,7 +649,7 @@ describe("events", () => {
     page.body.on({ event: "click", do: onClick });
     const one = page.get("li#one");
     one.on({ event: "click", do: () => one.remove() });
-    one.actor.click();
+    one.actor.perform({ action: "click" });
     expect(onClick).toHaveBeenCalledOnce();
   });
 
@@ -646,7 +665,7 @@ describe("events", () => {
       },
     });
     const second = page.body.on({ event: "click", do: () => log.push("second") });
-    page.body.actor.click();
+    page.body.actor.perform({ action: "click" });
     expect(log).toEqual(["first"]);
   });
 
@@ -658,7 +677,7 @@ describe("events", () => {
         throw new RangeError("wrong");
       },
     });
-    expect(() => page.body.actor.click()).toThrow(new RangeError("wrong"));
+    expect(() => page.body.actor.perform({ action: "click" })).toThrow(new RangeError("wrong"));
   });
 
   it("send no focus event to what a listener removes or disables", () => {
@@ -698,10 +717,54 @@ describe("the manual builder", () => {
       page.get("li#two").actor,
       added.actor,
     ];
-    for (const actor of actors) expect(actor?.click()).toEqual({ isBrowserActionSkipped: false });
-    expect(one.actor).not.toHaveProperty("type");
-    expect(one.actor).not.toHaveProperty("selectOption");
-    expect(page.get("input#name").actor).not.toHaveProperty("selectOption");
+    for (const actor of actors)
+      expect(actor?.perform({ action: "click" })).toEqual({ isBrowserActionSkipped: false });
+  });
+
+  it("does a list of actions, in this order", () => {
+    const page = createPage(form);
+    const log: string[] = [];
+    const name = page.get("input#name");
+    name.on({ event: "keyDown", do: ({ key }) => log.push(key) });
+    name.on({ event: "valueChanged", do: ({ value }) => log.push(value) });
+    const results = name.actor.perform([
+      { action: "type", with: "ab" },
+      { action: "press", with: "Enter" },
+    ]);
+    expect(log.slice(0, 3)).toEqual(["a", "b", "Enter"]);
+    expect(log[3]).toMatch(/ab$/);
+    expect(results).toEqual([undefined, { isBrowserActionSkipped: false }]);
+    expect(name.actor.perform([])).toEqual([]);
+  });
+
+  it("stops a list at the action that it can't do", () => {
+    const page = createPage(form);
+    const name = page.get("input#name");
+    const before = name.value;
+    expect(() =>
+      name.actor.perform([
+        { action: "type", with: "a" },
+        { action: "selectText", with: "missing" },
+        { action: "type", with: "b" },
+      ]),
+    ).toThrow(`This input hasn't the text "missing"`);
+    expect(name.value).toBe(`${before}a`);
+  });
+
+  it("refuses what isn't an action", () => {
+    const page = createPage(form);
+    const one = page.get("li#one");
+    for (const action of ["type", "selectOption", "toString", undefined]) {
+      expect(() => one.actor.perform({ action: action as "click" })).toThrow(TypeError);
+    }
+    expect(() => page.actor.perform({ action: "click" as "hide" })).toThrow(
+      new TypeError(
+        'On the page, the action must be one of "press", "pointerMove", "pointerUp", "pointerLeave", "resize", "hide", "show", "leave", not "click"',
+      ),
+    );
+    expect(() => one.actor.perform("click" as never)).toThrow(
+      new TypeError('The action must be an object, not "click"'),
+    );
   });
 
   it("creates pages that share nothing", () => {
@@ -748,8 +811,8 @@ describe("the manual builder", () => {
       ),
     );
     const [first, second] = [builder.create(), builder.create()];
-    first.get("p#a").actor.click();
-    second.get("p#a").actor.click();
+    first.get("p#a").actor.perform({ action: "click" });
+    second.get("p#a").actor.perform({ action: "click" });
     expect(log[0]).toBe(first.get("p#a"));
     expect(log[1]).toBe(second.get("p#a"));
   });
@@ -870,7 +933,7 @@ describe("the manual builder", () => {
     );
     const age = page.get("input#age[type='number']");
     expect([age.type, age.min, age.value]).toEqual(["number", 1, 18]);
-    age.actor.type("0");
+    age.actor.perform({ action: "type", with: "0" });
     expect(age.value).toBe(180);
     expect(page.get("input#birth[type='date']").disabled).toBe(true);
   });

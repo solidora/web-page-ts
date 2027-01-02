@@ -39,8 +39,8 @@ function runInMemory(scenario: Scenario): unknown {
       void page.body
         .getAll("li")
         .find((one) => one.id === id)!
-        .actor.click(),
-    press: (key) => void page.actor.press(key as "Enter"),
+        .actor.perform({ action: "click" }),
+    press: (key) => void page.actor.perform({ action: "press", with: key as "Enter" }),
   });
 }
 

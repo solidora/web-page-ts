@@ -27,15 +27,16 @@ export const done: Promise<void> = scenario({
     const name = page.get("input", { id: "name" });
     const values: string[] = [];
     name.on({ event: "valueChanging", do: ({ value }) => values.push(value) });
-    name.actor.type("hé🎉");
+    const typed = name.actor.perform([{ action: "type", with: "hé🎉" }, { action: "click" }]);
+    check(!typed[1].isBrowserActionSkipped, "not skipped");
     check(values.join() === "h,hé,hé🎉", `values: got ${values.join()}`);
   },
   "the actor clicks and chooses": () => {
     const box = page.get("checkbox", { id: "done" });
-    box.actor.click();
+    box.actor.perform({ action: "click" });
     check(box.checked, "checkbox");
     const country = page.get("select", { id: "country" });
-    country.actor.selectOption("BE");
+    country.actor.perform({ action: "selectOption", with: "BE" });
     check(country.value === "BE", "country");
   },
   "the actor presses a shortcut until it is disposed of": () => {
@@ -48,10 +49,13 @@ export const done: Promise<void> = scenario({
         event.skipBrowserAction();
       },
     });
-    check(page.actor.press("Meta+S").isBrowserActionSkipped, "prevented");
-    page.actor.press("Control+S");
+    check(
+      page.actor.perform({ action: "press", with: "Meta+S" }).isBrowserActionSkipped,
+      "prevented",
+    );
+    page.actor.perform({ action: "press", with: "Control+S" });
     listener[Symbol.dispose]();
-    page.actor.press("Meta+S");
+    page.actor.perform({ action: "press", with: "Meta+S" });
     check(count === 1, `calls: got ${count}`);
   },
   "elements are added and removed": () => {
@@ -62,7 +66,7 @@ export const done: Promise<void> = scenario({
       where: "li",
       do: ({ listenedElement }) => listenedElement.remove(),
     });
-    tasks.getAll("li")[0]?.actor.click();
+    tasks.getAll("li")[0]?.actor.perform({ action: "click" });
     check(tasks.content.text === "Call Ada", `tasks: got ${tasks.content.text}`);
     checkThrows(() => page.get("ul", { id: "name" }), Error, "wrong kind");
     check(page.get("ul#tasks") === tasks, "same element, by selector");
@@ -76,11 +80,11 @@ export const done: Promise<void> = scenario({
       page.body.on({ event: "visibilityChanged", do: ({ visible }) => log.push(visible) }),
       page.on({ event: "leaving", do: ({ askToConfirm }) => askToConfirm() }),
     ];
-    page.actor.resize({ width: 400, height: 800 });
-    page.actor.hide();
-    check(page.actor.leave().isConfirmationAsked, "asks to confirm");
+    page.actor.perform({ action: "resize", with: { width: 400, height: 800 } });
+    page.actor.perform({ action: "hide" });
+    check(page.actor.perform({ action: "leave" }).isConfirmationAsked, "asks to confirm");
     for (const listener of listeners) listener.dispose();
-    page.actor.show();
+    page.actor.perform({ action: "show" });
     check(log.join() === "400,false", `events: got ${log.join()}`);
   },
   "a new version replaces a section": async () => {

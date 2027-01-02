@@ -47,13 +47,14 @@ describe("a manual page", () => {
 
   test("clicks 100 times", async ({ bench }) => {
     await bench("clicks 100 times", () => {
-      for (let index = 0; index < BATCH; index++) last.actor.click();
+      for (let index = 0; index < BATCH; index++) last.actor.perform({ action: "click" });
     }).run();
   });
 
   test("presses a shortcut 100 times", async ({ bench }) => {
     await bench("presses a shortcut 100 times", () => {
-      for (let index = 0; index < BATCH; index++) page.actor.press("Control+S");
+      for (let index = 0; index < BATCH; index++)
+        page.actor.perform({ action: "press", with: "Control+S" });
     }).run();
   });
 
@@ -76,7 +77,7 @@ describe("a manual page", () => {
     const text = "a".repeat(BATCH);
     await bench("types 100 characters", () => {
       name.value = "";
-      name.actor.type(text);
+      name.actor.perform({ action: "type", with: text });
     }).run();
   });
 });

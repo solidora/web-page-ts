@@ -258,10 +258,10 @@ describe("the actor of a manual page, across a swap", () => {
   it("keeps the focus and what they typed, checked and chose", async () => {
     const page = openManual();
     const prepared = await page.get("section#tasks").prepareSwap(fillWith(page));
-    page.get("select#city").actor.selectOption("b");
-    page.get("checkbox#done").actor.click();
+    page.get("select#city").actor.perform({ action: "selectOption", with: "b" });
+    page.get("checkbox#done").actor.perform({ action: "click" });
     const old = page.get("input#name");
-    old.actor.type("Ada");
+    old.actor.perform({ action: "type", with: "Ada" });
     const log = logOf(page);
     recordFocus(log, old);
     const shown = prepared.swap();
@@ -271,7 +271,7 @@ describe("the actor of a manual page, across a swap", () => {
     expect(name.value).toBe("Ada");
     expect(page.get("checkbox#done").checked).toBe(true);
     expect(page.get("select#city").value).toBe("b");
-    page.actor.press("A");
+    page.actor.perform({ action: "press", with: "A" });
     page.get("button#add").focus();
     expect(log).toEqual([
       "keydown:name[a]",
@@ -284,7 +284,7 @@ describe("the actor of a manual page, across a swap", () => {
 
   it("keeps them again in the next versions", async () => {
     const page = openManual();
-    page.get("input#name").actor.type("Ada");
+    page.get("input#name").actor.perform({ action: "type", with: "Ada" });
     for (let index = 0; index < 2; index++) {
       (await page.get("section#tasks").prepareSwap(fillWith(page))).swap();
     }
@@ -293,7 +293,7 @@ describe("the actor of a manual page, across a swap", () => {
 
   it("finds the new values where they did nothing, or can't choose the same", async () => {
     const page = openManual();
-    page.get("select#city").actor.selectOption("c");
+    page.get("select#city").actor.perform({ action: "selectOption", with: "c" });
     (await page.get("section#tasks").prepareSwap(fillWith(page))).swap();
     expect(page.get("input#name").value).toBe("from the code");
     expect(page.get("checkbox#done").checked).toBe(false);
@@ -303,7 +303,7 @@ describe("the actor of a manual page, across a swap", () => {
   it("loses the focus with an element that is gone, or is something else", async () => {
     const page = openManual();
     const old = page.get("input#name");
-    old.actor.type("Ada");
+    old.actor.perform({ action: "type", with: "Ada" });
     const prepared = await page.get("section#tasks").prepareSwap((next) => {
       const name = page.create("input[type='search']");
       name.id = "name";
@@ -312,7 +312,7 @@ describe("the actor of a manual page, across a swap", () => {
     prepared.swap();
     expect(page.get("input#name").value).toBe("");
     const log = logOf(page);
-    page.actor.press("A");
+    page.actor.perform({ action: "press", with: "A" });
     expect(log).toEqual(["keydown:body[a]", "keyup:body[a]"]);
   });
 
@@ -320,10 +320,10 @@ describe("the actor of a manual page, across a swap", () => {
     const page = openManual();
     const prepared = await page.get("section#tasks").prepareSwap(fillWith(page));
     const log = logOf(page);
-    page.get("button#add").actor.pointerDown();
+    page.get("button#add").actor.perform({ action: "pointerDown" });
     prepared.swap();
-    page.actor.pointerMove();
-    page.actor.pointerUp();
+    page.actor.perform({ action: "pointerMove" });
+    page.actor.perform({ action: "pointerUp" });
     expect(log).toEqual(["pointerdown:add", "pointermove:add", "pointerup:add", "click:add"]);
   });
 
@@ -331,16 +331,16 @@ describe("the actor of a manual page, across a swap", () => {
     const page = openManual();
     const start = async (): Promise<string[]> => {
       const prepared = await page.get("section#tasks").prepareSwap(fillWith(page));
-      page.get("button#add").actor.pointerDown();
+      page.get("button#add").actor.perform({ action: "pointerDown" });
       const log = logOf(page);
       prepared.swap();
       return log;
     };
     const first = await start();
-    page.get("input#name").actor.pointerUp();
+    page.get("input#name").actor.perform({ action: "pointerUp" });
     expect(first).toEqual(["pointerup:name"]);
     const second = await start();
-    page.get("footer#end").actor.pointerUp();
+    page.get("footer#end").actor.perform({ action: "pointerUp" });
     expect(second).toEqual(["pointerup:end"]);
   });
 
@@ -349,10 +349,10 @@ describe("the actor of a manual page, across a swap", () => {
     const old = page.get("section#tasks");
     setAttribute(old, "id", undefined);
     const prepared = await old.prepareSwap(() => {});
-    old.getAll("p")[0].actor.pointerDown();
+    old.getAll("p")[0].actor.perform({ action: "pointerDown" });
     const log = logOf(page);
     prepared.swap();
-    page.actor.pointerUp();
+    page.actor.perform({ action: "pointerUp" });
     expect(log).toEqual(["pointerup:section"]);
   });
 
@@ -361,8 +361,8 @@ describe("the actor of a manual page, across a swap", () => {
     const prepared = await page.get("section#tasks").prepareSwap(fillWith(page));
     const log = logOf(page);
     page.get("button#add").on({ event: "click", do: () => prepared.swap() });
-    page.get("button#add").actor.click();
-    page.get("button#add").actor.click();
+    page.get("button#add").actor.perform({ action: "click" });
+    page.get("button#add").actor.perform({ action: "click" });
     expect(log).toEqual([
       "pointerdown:add",
       "pointerup:add",

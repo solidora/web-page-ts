@@ -222,7 +222,7 @@ describe("the events of what the actor does", () => {
       do: ({ listenedElement }) => log.push(`inside ${listenedElement.id}`),
     });
     page.body.on({ event: "click", where: "details", do: () => log.push("never") });
-    page.get("b#icon").actor.click();
+    page.get("b#icon").actor.perform({ action: "click" });
     expect(log).toEqual(["inside icon", "save icon", "form"]);
   });
 
@@ -246,13 +246,13 @@ describe("the events of what the actor does", () => {
       key: "Enter",
       do: ({ listenedElement }) => log.push(listenedElement.id),
     });
-    page.get("input#name").actor.type("a\n");
+    page.get("input#name").actor.perform({ action: "type", with: "a\n" });
     expect(log).toEqual(["a", "a", "form", "name", "Enter"]);
     log.length = 0;
     const age = page.body.content.add("input[type='number']", (input) =>
       input.on({ event: "valueChanged", do: ({ value }) => log.push(value) }),
     );
-    age.actor.type("12\n");
+    age.actor.perform({ action: "type", with: "12\n" });
     expect(log).toEqual([1, 1, 12, 12, 12]);
     page.body.content.add([
       {
@@ -261,7 +261,7 @@ describe("the events of what the actor does", () => {
         on: [{ event: "valueChanged", do: ({ checked }) => log.push(checked) }],
       },
     ]);
-    page.get("checkbox#c").actor.click();
+    page.get("checkbox#c").actor.perform({ action: "click" });
     expect(log.at(-1)).toBe(true);
   });
 
@@ -274,16 +274,18 @@ describe("the events of what the actor does", () => {
       ...(["focused", "unfocused"] as const),
     ]) {
       const write = (one: object): void => {
-        found[event] = ["skipBrowserAction", "stop"].filter((name) => name in one).join();
+        found[event] = ["skipBrowserAction", "stopPropagation"]
+          .filter((name) => name in one)
+          .join();
       };
       page.get("input#name").on({ event, do: write });
     }
     const { actor } = page.get("input#name");
-    actor.pointerMove();
-    actor.click();
-    actor.type("a\n");
-    page.get("input#other").actor.click();
-    const both = "skipBrowserAction,stop";
+    actor.perform({ action: "pointerMove" });
+    actor.perform({ action: "click" });
+    actor.perform({ action: "type", with: "a\n" });
+    page.get("input#other").actor.perform({ action: "click" });
+    const both = "skipBrowserAction,stopPropagation";
     expect(found).toEqual({
       click: both,
       pointerDown: both,
@@ -291,8 +293,8 @@ describe("the events of what the actor does", () => {
       pointerUp: both,
       keyDown: both,
       keyUp: both,
-      valueChanging: "stop",
-      valueChanged: "stop",
+      valueChanging: "stopPropagation",
+      valueChanged: "stopPropagation",
       pointerEnter: "",
       pointerLeave: "",
       focused: "",
@@ -318,10 +320,10 @@ describe("the events of what the actor does", () => {
         on: [{ event: "keyDown", do: ({ key }) => log.push(`all ${key}`) }],
       },
     ]);
-    page.get("textarea#t").actor.press("Control+Enter");
-    page.get("textarea#t").actor.press("Enter");
-    page.get("textarea#t").actor.press("Escape");
-    page.get("textarea#u").actor.press("Tab");
+    page.get("textarea#t").actor.perform({ action: "press", with: "Control+Enter" });
+    page.get("textarea#t").actor.perform({ action: "press", with: "Enter" });
+    page.get("textarea#t").actor.perform({ action: "press", with: "Escape" });
+    page.get("textarea#u").actor.perform({ action: "press", with: "Tab" });
     expect(log).toEqual(["send", "Escape", "all Tab"]);
   });
 
@@ -342,13 +344,13 @@ describe("the events of what the actor does", () => {
     page
       .get("button#save")
       .on({ event: "pointerEnter", do: ({ position }) => log.push(`x${position.x}`) });
-    page.get("b#icon").actor.pointerMove({ position: { x: 5 } });
-    page.get("b#icon").actor.pointerMove();
-    page.get("button#save").actor.click();
-    page.get("input#other").actor.click();
+    page.get("b#icon").actor.perform({ action: "pointerMove", with: { position: { x: 5 } } });
+    page.get("b#icon").actor.perform({ action: "pointerMove" });
+    page.get("button#save").actor.perform({ action: "click" });
+    page.get("input#other").actor.perform({ action: "click" });
     page.get("input#other").on({ event: "pointerLeave", do: () => log.push("removed: never") });
     page.get("input#other").remove();
-    page.actor.pointerMove();
+    page.actor.perform({ action: "pointerMove" });
     expect(log).toEqual(["+form", "+save", "x5", "+icon", "-icon", "-save", "-form", "+other"]);
   });
 
@@ -356,14 +358,14 @@ describe("the events of what the actor does", () => {
     const page = openManual();
     const more = page.get("details#more");
     const states = [
-      () => page.get("summary#sum").actor.click(),
-      () => page.get("b#bold").actor.click(),
-      () => page.get("a#link").actor.click(),
-      () => page.get("summary#second").actor.click(),
-      () => page.get("p#p").actor.click(),
+      () => page.get("summary#sum").actor.perform({ action: "click" }),
+      () => page.get("b#bold").actor.perform({ action: "click" }),
+      () => page.get("a#link").actor.perform({ action: "click" }),
+      () => page.get("summary#second").actor.perform({ action: "click" }),
+      () => page.get("p#p").actor.perform({ action: "click" }),
       () => {
         page.get("summary#sum").on({ event: "click", do: (event) => event.skipBrowserAction() });
-        page.get("summary#sum").actor.click();
+        page.get("summary#sum").actor.perform({ action: "click" });
       },
     ].map((act) => {
       act();
@@ -393,16 +395,25 @@ describe("the events of what the actor does", () => {
   });
 
   it("refuse a wrong shortcut", () => {
-    expect(() => openManual().actor.press(1 as never)).toThrow(/^A shortcut must be a key/);
+    expect(() => openManual().actor.perform({ action: "press", with: 1 as never })).toThrow(
+      /^A shortcut must be a key/,
+    );
   });
 
   it("refuse a wrong button", () => {
     const { actor } = openManual().get("p#p");
-    expect(() => actor.pointerDown({ button: "left" as "middle" })).toThrow(
+    expect(() =>
+      actor.perform({ action: "pointerDown", with: { button: "left" as "middle" } }),
+    ).toThrow(
       new TypeError('The button must be "primary", "middle", "secondary" or "extra", not "left"'),
     );
     for (const buttonNumber of [undefined, 3, 4.5]) {
-      expect(() => actor.pointerDown({ button: "extra", buttonNumber: buttonNumber as 4 })).toThrow(
+      expect(() =>
+        actor.perform({
+          action: "pointerDown",
+          with: { button: "extra", buttonNumber: buttonNumber as 4 },
+        }),
+      ).toThrow(
         new TypeError(
           `The buttonNumber of an "extra" button must be a whole number over 3, not ${buttonNumber}`,
         ),
