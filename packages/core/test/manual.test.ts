@@ -29,12 +29,12 @@ function logOf(
   record(log, page);
   recordFocus(
     log,
-    ...page.getAll("input"),
-    ...page.getAll("textarea"),
-    ...page.getAll("select"),
-    ...page.getAll("button"),
-    ...page.getAll("checkbox"),
-    ...page.getAll("radio"),
+    ...page.body.getAll("input"),
+    ...page.body.getAll("textarea"),
+    ...page.body.getAll("select"),
+    ...page.body.getAll("button"),
+    ...page.body.getAll("checkbox"),
+    ...page.body.getAll("radio"),
   );
   act(page);
   return log.join(" ");
@@ -89,7 +89,7 @@ describe("the pointer", () => {
   });
 
   it("doesn't give the focus when the code prevents it", () => {
-    const { log, page } = preventing("onPointerDown");
+    const { log, page } = preventing("pointerDown");
     const { actor } = page.get("button#save");
     expect(actor.pointerDown()).toEqual({ isBrowserActionSkipped: true });
     expect(actor.pointerUp()).toEqual({ isBrowserActionSkipped: false });
@@ -124,7 +124,7 @@ describe("the pointer", () => {
   });
 
   it("changes nothing when the code prevents the click", () => {
-    const { log, page } = preventing("onClick");
+    const { log, page } = preventing("click");
     const done = page.get("checkbox#done");
     const red = page.get("radio#red");
     const blue = page.get("radio#blue");
@@ -152,10 +152,19 @@ describe("the pointer", () => {
     const page = createPage(form);
     const buttons: unknown[] = [];
     const onClick = vi.fn();
-    page.onClick(onClick);
-    page.onPointerDown(({ button, buttonNumber }) => buttons.push(button, buttonNumber));
-    page.onPointerMove(({ button, buttonNumber }) => buttons.push(button, buttonNumber));
-    page.onPointerUp(({ button, buttonNumber }) => buttons.push(button, buttonNumber));
+    page.body.on({ event: "click", do: onClick });
+    page.body.on({
+      event: "pointerDown",
+      do: ({ button, buttonNumber }) => buttons.push(button, buttonNumber),
+    });
+    page.body.on({
+      event: "pointerMove",
+      do: ({ button, buttonNumber }) => buttons.push(button, buttonNumber),
+    });
+    page.body.on({
+      event: "pointerUp",
+      do: ({ button, buttonNumber }) => buttons.push(button, buttonNumber),
+    });
     const { actor } = page.get("li#one");
     actor.pointerDown({ button: "secondary" });
     actor.pointerUp({ button: "secondary" });
@@ -181,12 +190,12 @@ describe("the pointer", () => {
 
   it("keeps its position, on the body at first", () => {
     const page = createPage(form);
-    const events: Pick<IPointerEvent, "position" | "target">[] = [];
-    const write = ({ position, target }: IPointerEvent): void => {
-      events.push({ position, target });
+    const events: Pick<IPointerEvent, "position" | "triggeringElement">[] = [];
+    const write = ({ position, triggeringElement }: IPointerEvent): void => {
+      events.push({ position, triggeringElement });
     };
-    page.onPointerMove(write);
-    page.onClick(write);
+    page.body.on({ event: "pointerMove", do: write });
+    page.body.on({ event: "click", do: write });
     const one = page.get("li#one");
     page.actor.pointerMove();
     one.actor.pointerMove({ position: { x: 5, y: 6 } });
@@ -194,11 +203,11 @@ describe("the pointer", () => {
     one.actor.click();
     one.actor.click({ position: { y: 1 } });
     expect(events).toEqual([
-      { position: { x: 0, y: 0 }, target: page.body },
-      { position: { x: 5, y: 6 }, target: one },
-      { position: { x: 7, y: 6 }, target: one },
-      { position: { x: 7, y: 6 }, target: one },
-      { position: { x: 7, y: 1 }, target: one },
+      { position: { x: 0, y: 0 }, triggeringElement: page.body },
+      { position: { x: 5, y: 6 }, triggeringElement: one },
+      { position: { x: 7, y: 6 }, triggeringElement: one },
+      { position: { x: 7, y: 6 }, triggeringElement: one },
+      { position: { x: 7, y: 1 }, triggeringElement: one },
     ]);
   });
 
@@ -206,7 +215,7 @@ describe("the pointer", () => {
     expect(
       logOf(form, (page) => {
         const one = page.get("li#one");
-        one.onPointerDown(() => one.remove());
+        one.on({ event: "pointerDown", do: () => one.remove() });
         one.actor.click();
         page.actor.pointerMove();
       }),
@@ -216,8 +225,11 @@ describe("the pointer", () => {
   it("holds the modifier keys that the test gives", () => {
     const page = createPage(form);
     const held: string[] = [];
-    page.onClick(({ modifiers: { control, alt, shift, meta } }) => {
-      held.push([control, alt, shift, meta].map(Number).join(""));
+    page.body.on({
+      event: "click",
+      do: ({ modifiers: { control, alt, shift, meta } }) => {
+        held.push([control, alt, shift, meta].map(Number).join(""));
+      },
     });
     const { actor } = page.get("li#one");
     actor.click();
@@ -243,7 +255,7 @@ describe("the pointer", () => {
 });
 
 /** A page whose code prevents what the browser does on some events. */
-function preventing(method: "onClick" | "onPointerDown"): {
+function preventing(event: "click" | "pointerDown"): {
   readonly log: string[];
   readonly page: IManualWebPageProvider;
 } {
@@ -251,7 +263,7 @@ function preventing(method: "onClick" | "onPointerDown"): {
   const log: string[] = [];
   record(log, page);
   recordFocus(log, page.get("button#save"));
-  page[method]((event) => event.skipBrowserAction());
+  page.body.on({ event, do: (one: IPointerEvent) => one.skipBrowserAction() });
   return { log, page };
 }
 
@@ -300,8 +312,11 @@ describe("labels", () => {
 
   it("do nothing when the code prevents the click", () => {
     const page = createPage(labels);
-    page.onClick((event) => {
-      if (event.target.kind === "label") event.skipBrowserAction();
+    page.body.on({
+      event: "click",
+      do: (event) => {
+        if (event.triggeringElement.kind === "label") event.skipBrowserAction();
+      },
     });
     page.get("label#forDone").actor.click();
     expect(page.get("checkbox#done").checked).toBe(false);
@@ -334,7 +349,7 @@ describe("the keyboard", () => {
   it("holds Shift for a capital letter only", () => {
     const page = createPage(form);
     const shifted: boolean[] = [];
-    page.onKeyDown(({ modifiers }) => shifted.push(modifiers.shift));
+    page.body.on({ event: "keyDown", do: ({ modifiers }) => shifted.push(modifiers.shift) });
     page.get("input#name").actor.type("aB?");
     expect(shifted).toEqual([false, true, false]);
   });
@@ -342,7 +357,7 @@ describe("the keyboard", () => {
   it("types whole characters", () => {
     const page = createPage(form);
     const keys: string[] = [];
-    page.onKeyDown(({ key }) => keys.push(key));
+    page.body.on({ event: "keyDown", do: ({ key }) => keys.push(key) });
     const notes = page.get("textarea#notes");
     notes.actor.type("é🎉");
     expect(keys).toEqual(["é", "🎉"]);
@@ -353,8 +368,11 @@ describe("the keyboard", () => {
     const page = createPage(form);
     const log: string[] = [];
     record(log, page);
-    page.onKeyDown((event) => {
-      if (event.key !== "b") event.skipBrowserAction();
+    page.body.on({
+      event: "keyDown",
+      do: (event) => {
+        if (event.key !== "b") event.skipBrowserAction();
+      },
     });
     const name = page.get("input#name");
     name.actor.type("ab\n");
@@ -365,7 +383,7 @@ describe("the keyboard", () => {
   it("has no change to finish when the value is the same again", () => {
     const page = createPage(form);
     const onChange = vi.fn();
-    page.onValueChanged(onChange);
+    page.body.on({ event: "valueChanged", do: onChange });
     const name = page.get("input#name");
     name.actor.type("a");
     name.value = "z";
@@ -383,8 +401,8 @@ describe("the keyboard", () => {
     const page = createPage(form);
     const name = page.get("input#name");
     const notes = page.get("textarea#notes");
-    name.onValueChanging(() => notes.focus());
-    notes.onValueChanging(() => page.get("button#save").focus());
+    name.on({ event: "valueChanging", do: () => notes.focus() });
+    notes.on({ event: "valueChanging", do: () => page.get("button#save").focus() });
     name.actor.type("abc");
     expect([name.value, notes.value]).toEqual(["za", "b"]);
   });
@@ -395,7 +413,7 @@ describe("the keyboard", () => {
     );
     const code = page.get("input#code");
     const onInput = vi.fn();
-    code.onValueChanging(onInput);
+    code.on({ event: "valueChanging", do: onInput });
     code.actor.type("1");
     expect(code.value).toBe("42");
     expect(onInput).not.toHaveBeenCalled();
@@ -425,11 +443,13 @@ describe("the keyboard", () => {
         const held = (["control", "alt", "shift", "meta"] as const).filter(
           (key) => event.modifiers[key],
         );
-        log.push(`${type} ${event.target.id || event.target.kind} ${event.key} ${held.join("+")}`);
+        log.push(
+          `${type} ${event.triggeringElement.id || event.triggeringElement.kind} ${event.key} ${held.join("+")}`,
+        );
         expect(event.isRepeated).toBe(false);
       };
-    page.onKeyDown(write("down"));
-    page.onKeyUp(write("up"));
+    page.body.on({ event: "keyDown", do: write("down") });
+    page.body.on({ event: "keyUp", do: write("up") });
     page.actor.press("Control+Alt+Shift+K");
     page.get("input#name").actor.press("Space");
     page.actor.press("Meta+7");
@@ -455,14 +475,14 @@ describe("the keyboard", () => {
   it("gives the name of the key, in lower case for a letter without Shift", () => {
     const page = createPage(form);
     const keys: string[] = [];
-    page.onKeyUp(({ key }) => keys.push(key));
+    page.body.on({ event: "keyUp", do: ({ key }) => keys.push(key) });
     for (const shortcut of ["S", "F1", "Enter"] as const) page.actor.press(shortcut);
     expect(keys).toEqual(["s", "F1", "Enter"]);
   });
 
   it("says whether the code prevented the key", () => {
     const page = createPage(form);
-    page.onKeyDown("Control+S", (event) => event.skipBrowserAction());
+    page.body.on({ event: "keyDown", key: "Control+S", do: (event) => event.skipBrowserAction() });
     expect(page.actor.press("Control+S")).toEqual({ isBrowserActionSkipped: true });
     expect(page.actor.press("S")).toEqual({ isBrowserActionSkipped: false });
     expect(() => page.actor.press("control+s" as "S")).toThrow(TypeError);
@@ -583,20 +603,23 @@ describe("selectOption", () => {
 });
 
 describe("events", () => {
-  it("go to the parents, then to the page, until one stops them", () => {
+  it("go to the parents, then to the body, until one stops them", () => {
     const page = createPage(form);
     const log: string[] = [];
     const one = page.get("li#one");
     const list = page.get("ul#list");
-    page.onClick(() => log.push("page"));
-    page.body.onClick(() => log.push("body"));
-    list.onClick(({ target }) => log.push(`list, from ${target.id}`));
-    one.onClick(() => log.push("one"));
+    page.body.on({ event: "click", do: () => log.push("body") });
+    page.body.on({ event: "click", do: () => log.push("body again") });
+    list.on({
+      event: "click",
+      do: ({ triggeringElement }) => log.push(`list, from ${triggeringElement.id}`),
+    });
+    one.on({ event: "click", do: () => log.push("one") });
     one.actor.click();
-    expect(log).toEqual(["one", "list, from one", "body", "page"]);
+    expect(log).toEqual(["one", "list, from one", "body", "body again"]);
     log.length = 0;
-    list.onClick((event) => event.stop());
-    list.onClick(() => log.push("list again"));
+    list.on({ event: "click", do: (event) => event.stop() });
+    list.on({ event: "click", do: () => log.push("list again") });
     one.actor.click();
     expect(log).toEqual(["one", "list, from one", "list again"]);
   });
@@ -604,9 +627,9 @@ describe("events", () => {
   it("go on when their element is removed on the way", () => {
     const page = createPage(form);
     const onClick = vi.fn();
-    page.onClick(onClick);
+    page.body.on({ event: "click", do: onClick });
     const one = page.get("li#one");
-    one.onClick(() => one.remove());
+    one.on({ event: "click", do: () => one.remove() });
     one.actor.click();
     expect(onClick).toHaveBeenCalledOnce();
   });
@@ -614,20 +637,26 @@ describe("events", () => {
   it("call the listeners of when they were sent, but for the disposed ones", () => {
     const page = createPage(form);
     const log: string[] = [];
-    page.onClick(() => {
-      log.push("first");
-      second.dispose();
-      page.onClick(() => log.push("late"));
+    page.body.on({
+      event: "click",
+      do: () => {
+        log.push("first");
+        second.dispose();
+        page.body.on({ event: "click", do: () => log.push("late") });
+      },
     });
-    const second = page.onClick(() => log.push("second"));
+    const second = page.body.on({ event: "click", do: () => log.push("second") });
     page.body.actor.click();
     expect(log).toEqual(["first"]);
   });
 
   it("give the errors of a listener to the test", () => {
     const page = createPage(form);
-    page.onClick(() => {
-      throw new RangeError("wrong");
+    page.body.on({
+      event: "click",
+      do: () => {
+        throw new RangeError("wrong");
+      },
     });
     expect(() => page.body.actor.click()).toThrow(new RangeError("wrong"));
   });
@@ -639,7 +668,7 @@ describe("events", () => {
     const save = page.get("button#save");
     recordFocus(log, name, save);
     name.focus();
-    name.onUnfocused(() => save.remove());
+    name.on({ event: "unfocused", do: () => save.remove() });
     save.focus();
     expect(log).toEqual(["focus:name", "blur:name"]);
     name.focus();
@@ -679,7 +708,7 @@ describe("the manual builder", () => {
     const builder = createWebPageProvider().asManual((manual) => manual.withInitialBody(form));
     const [first, second] = [builder.create(), builder.create()];
     first.get("ul#list").remove();
-    expect(second.getAll("li")).toHaveLength(2);
+    expect(second.body.getAll("li")).toHaveLength(2);
   });
 
   it("keeps the options of when it was called, and the last body", () => {
@@ -692,8 +721,8 @@ describe("the manual builder", () => {
     );
     kept?.with("p");
     const page = builder.create();
-    expect(page.getAll("p")).toHaveLength(1);
-    expect(page.getAll("li")).toEqual([]);
+    expect(page.body.getAll("p")).toHaveLength(1);
+    expect(page.body.getAll("li")).toEqual([]);
   });
 
   it("refuses an id used twice, and a list without its value when creating the page", () => {
@@ -713,7 +742,9 @@ describe("the manual builder", () => {
     const log: unknown[] = [];
     const builder = createWebPageProvider().asManual((manual) =>
       manual.withInitialBody((body) =>
-        body.with("p", { id: "a" }, (p) => p.onClick(({ element }) => log.push(element))),
+        body.with("p", { id: "a" }, (p) =>
+          p.on({ event: "click", do: ({ listenedElement }) => log.push(listenedElement) }),
+        ),
       ),
     );
     const [first, second] = [builder.create(), builder.create()];
@@ -809,7 +840,7 @@ describe("the manual builder", () => {
       (body) => body.with([{ kind: "p", content: "a" as never }]),
     ],
     [
-      'A declared element has a kind, attributes, content and on... functions, but no "id"',
+      'A declared element has a kind, attributes, content and on, but no "id"',
       (body) => body.with([{ kind: "p", id: "a" } as never]),
     ],
     [
@@ -817,8 +848,8 @@ describe("the manual builder", () => {
       (body) => body.with("p", (p) => p.with([createPage(form).create("b")])),
     ],
     [
-      "onClick must be a function, not 1",
-      (body) => body.with([{ kind: "p", onClick: 1 as never }]),
+      "do must be a function, not 1",
+      (body) => body.with([{ kind: "p", on: [{ event: "click", do: 1 as never }] }]),
     ],
   ])("refuses a wrong element: %s", (message, configure) => {
     expect(() =>

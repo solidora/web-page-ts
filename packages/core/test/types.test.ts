@@ -18,7 +18,9 @@ import {
   type ElementDeclaration,
   type IKeyEvent,
   type IPageEvent,
-  type IPageEventReceiver,
+  type IEventReceiver,
+  type IPlainElement,
+  type ISize,
   type IButtonElement,
   type ICheckboxElement,
   type IElement,
@@ -27,7 +29,6 @@ import {
   type IInputElement,
   type InputLimit,
   type PointerButton,
-  type IPointerEventReceiver,
   type IPreparedSwap,
   type IWebPageProvider,
   type Shortcut,
@@ -43,13 +44,13 @@ test("the kind gives the type of an element", () => {
   check((page) => {
     expectTypeOf(page.get("button#a")).toEqualTypeOf<IButtonElement>();
     expectTypeOf(page.get("input#a")).toEqualTypeOf<IInputElement<TextInputType>>();
-    expectTypeOf(page.getAll("checkbox")).toEqualTypeOf<readonly ICheckboxElement[]>();
+    expectTypeOf(page.body.getAll("checkbox")).toEqualTypeOf<readonly ICheckboxElement[]>();
     expectTypeOf(page.create("li")).toEqualTypeOf<IListItemElement>();
     expectTypeOf(page.body.closest("body")).toEqualTypeOf<IElement<"body"> | undefined>();
     // @ts-expect-error: the id is missing
     page.get("button");
     // @ts-expect-error: unknown kind
-    page.getAll("buton");
+    page.body.getAll("buton");
     // @ts-expect-error: a page has only one body
     page.create("body");
     // @ts-expect-error: a button isn't checked
@@ -59,7 +60,7 @@ test("the kind gives the type of an element", () => {
     // @ts-expect-error: a checkbox has no text value
     expectTypeOf(page.create("checkbox").value);
     // @ts-expect-error: it may be missing
-    page
+    page.body
       .getAll("ul")
       .find(({ id }) => id === "a")
       .remove();
@@ -72,44 +73,52 @@ test("the last part of a selector gives the type of an element", () => {
     const isDone = Math.random() > 0.5;
     expectTypeOf(page.get("input#a")).toEqualTypeOf<IInputElement<TextInputType>>();
     expectTypeOf(page.get(`button#a-${id}`)).toEqualTypeOf<IButtonElement>();
-    expectTypeOf(page.getAll("checkbox.a")).toEqualTypeOf<readonly ICheckboxElement[]>();
-    expectTypeOf(page.getAll("ul#a.b.c li > button")).toEqualTypeOf<readonly IButtonElement[]>();
-    expectTypeOf(page.getAll(`ul#a-${id} > li.b`)).toEqualTypeOf<readonly IListItemElement[]>();
-    expectTypeOf(page.body.getAll("ul > li")).toEqualTypeOf<readonly IListItemElement[]>();
-    expectTypeOf(page.getAll(isDone ? "li.done" : "li")).toEqualTypeOf<
+    expectTypeOf(page.body.getAll("checkbox.a")).toEqualTypeOf<readonly ICheckboxElement[]>();
+    expectTypeOf(page.body.getAll("ul#a.b.c li > button")).toEqualTypeOf<
+      readonly IButtonElement[]
+    >();
+    expectTypeOf(page.body.getAll(`ul#a-${id} > li.b`)).toEqualTypeOf<
       readonly IListItemElement[]
     >();
-    expectTypeOf(page.getAll('input.a[required][title="a, b > ul"]')).toEqualTypeOf<
+    expectTypeOf(page.body.getAll("ul > li")).toEqualTypeOf<readonly IListItemElement[]>();
+    expectTypeOf(page.body.getAll(isDone ? "li.done" : "li")).toEqualTypeOf<
+      readonly IListItemElement[]
+    >();
+    expectTypeOf(page.body.getAll('input.a[required][title="a, b > ul"]')).toEqualTypeOf<
       readonly IInputElement[]
     >();
-    expectTypeOf(page.getAll(`ul[title="${id}"] > button`)).toEqualTypeOf<
+    expectTypeOf(page.body.getAll(`ul[title="${id}"] > button`)).toEqualTypeOf<
       readonly IButtonElement[]
     >();
-    expectTypeOf(page.getAll('button[a^="b"][c$="d"][e*="f"][g]')).toEqualTypeOf<
+    expectTypeOf(page.body.getAll('button[a^="b"][c$="d"][e*="f"][g]')).toEqualTypeOf<
       readonly IButtonElement[]
     >();
-    expectTypeOf(page.getAll(`form[a*="${id}"] > input`)).toEqualTypeOf<readonly IInputElement[]>();
+    expectTypeOf(page.body.getAll(`form[a*="${id}"] > input`)).toEqualTypeOf<
+      readonly IInputElement[]
+    >();
     expectTypeOf(
-      page.getAll('ul:not(.a) > checkbox#a.b[c]:not(.d):not([e]):not([f*=") > li"])'),
+      page.body.getAll('ul:not(.a) > checkbox#a.b[c]:not(.d):not([e]):not([f*=") > li"])'),
     ).toEqualTypeOf<readonly ICheckboxElement[]>();
-    expectTypeOf(page.getAll(`button:not(.a-${id})`)).toEqualTypeOf<readonly IButtonElement[]>();
-    expectTypeOf(page.getAll("form > input, ul checkbox.a")).toEqualTypeOf<
+    expectTypeOf(page.body.getAll(`button:not(.a-${id})`)).toEqualTypeOf<
+      readonly IButtonElement[]
+    >();
+    expectTypeOf(page.body.getAll("form > input, ul checkbox.a")).toEqualTypeOf<
       readonly (IInputElement | ICheckboxElement)[]
     >();
     expectTypeOf(
-      page.getAll("checkbox", { classes: ["md:flex"], attributes: { a: true, b: id } }),
+      page.body.getAll("checkbox", { classes: ["md:flex"], attributes: { a: true, b: id } }),
     ).toEqualTypeOf<readonly ICheckboxElement[]>();
     expectTypeOf(
       manual.body.getAll("select", { classes: ["a"] })[0].actor,
     ).toEqualTypeOf<ISelectActor>();
-    for (const field of manual.getAll("input, select")) {
+    for (const field of manual.body.getAll("input, select")) {
       if (field.kind === "select") field.actor.selectOption("a");
       else field.actor.type("a");
       // @ts-expect-error: only one of them has it
       expectTypeOf(field.actor.type);
     }
     expectTypeOf(manual.get("input#a").actor).toEqualTypeOf<ITextFieldActor>();
-    expectTypeOf(manual.getAll("form select.a")[0].actor).toEqualTypeOf<ISelectActor>();
+    expectTypeOf(manual.body.getAll("form select.a")[0].actor).toEqualTypeOf<ISelectActor>();
     expectTypeOf(manual.body.getAll("form > input")[0].actor).toEqualTypeOf<ITextFieldActor>();
   });
 });
@@ -132,19 +141,23 @@ test("a selector gives the type of an input", () => {
     day.min = 18;
     // @ts-expect-error: a date
     age.min = "2030-01-31";
-    expectTypeOf(page.getAll("form input.a[required][type='month']")).toEqualTypeOf<
+    expectTypeOf(page.body.getAll("form input.a[required][type='month']")).toEqualTypeOf<
       readonly IInputElement<"month">[]
     >();
-    expectTypeOf(page.getAll("input[type='week'], input[type='time'], ul")).toEqualTypeOf<
+    expectTypeOf(page.body.getAll("input[type='week'], input[type='time'], ul")).toEqualTypeOf<
       readonly (IInputElement<"week"> | IInputElement<"time"> | IElement<"ul">)[]
     >();
-    expectTypeOf(page.getAll("input:not([type='date'])")).toEqualTypeOf<readonly IInputElement[]>();
-    expectTypeOf(page.getAll("input[type^='date']")).toEqualTypeOf<readonly IInputElement[]>();
-    expectTypeOf(page.getAll("input[type='other']")).toEqualTypeOf<readonly IInputElement[]>();
-    expectTypeOf(page.getAll("form[a='input[type=\"date\"]'] > input")).toEqualTypeOf<
+    expectTypeOf(page.body.getAll("input:not([type='date'])")).toEqualTypeOf<
       readonly IInputElement[]
     >();
-    expectTypeOf(page.getAll("button[type='reset']")).toEqualTypeOf<readonly IButtonElement[]>();
+    expectTypeOf(page.body.getAll("input[type^='date']")).toEqualTypeOf<readonly IInputElement[]>();
+    expectTypeOf(page.body.getAll("input[type='other']")).toEqualTypeOf<readonly IInputElement[]>();
+    expectTypeOf(page.body.getAll("form[a='input[type=\"date\"]'] > input")).toEqualTypeOf<
+      readonly IInputElement[]
+    >();
+    expectTypeOf(page.body.getAll("button[type='reset']")).toEqualTypeOf<
+      readonly IButtonElement[]
+    >();
     expectTypeOf(page.create("input[type='datetime-local']")).toEqualTypeOf<
       IInputElement<"datetime-local">
     >();
@@ -173,13 +186,13 @@ test("a selector gives the type of an input", () => {
     // @ts-expect-error: "checkbox" is a kind
     page.get("input#a[type='checkbox']");
     // @ts-expect-error: "checkbox" is a kind
-    page.getAll("form input[type='checkbox']");
+    page.body.getAll("form input[type='checkbox']");
     // @ts-expect-error: "radio" is a kind
     page.create("input[type='radio']");
     // @ts-expect-error: only the type
     page.create("input#a[type='number']");
     // @ts-expect-error: two different quotes
-    page.getAll("input[title='a\"]");
+    page.body.getAll("input[title='a\"]");
   });
 });
 
@@ -198,73 +211,73 @@ test("a selector with a mistake doesn't compile", () => {
     // @ts-expect-error: an id of CSS doesn't start with a digit
     page.get("input#1");
     // @ts-expect-error: unknown kind in the first part
-    page.getAll("uul > li");
+    page.body.getAll("uul > li");
     // @ts-expect-error: unknown kind in the last part
-    page.getAll("ul lli.a");
+    page.body.getAll("ul lli.a");
     // @ts-expect-error: a part without a kind
-    page.getAll("ul .a");
+    page.body.getAll("ul .a");
     // @ts-expect-error: an empty class
-    page.getAll("li.a.");
+    page.body.getAll("li.a.");
     // @ts-expect-error: the id comes first
-    page.getAll("li.a#b");
+    page.body.getAll("li.a#b");
     // @ts-expect-error: two spaces
-    page.getAll("ul  li");
+    page.body.getAll("ul  li");
     // @ts-expect-error: no spaces around ">"
-    page.getAll("ul>li");
+    page.body.getAll("ul>li");
     // @ts-expect-error: nothing after ">"
-    page.getAll("ul > ");
+    page.body.getAll("ul > ");
     // @ts-expect-error: no space after the comma
-    page.getAll("ul,li");
+    page.body.getAll("ul,li");
     // @ts-expect-error: unknown kind in the second selector
-    page.getAll("ul, lli");
+    page.body.getAll("ul, lli");
     // @ts-expect-error: nothing after the comma
-    page.getAll("ul, ");
+    page.body.getAll("ul, ");
     // @ts-expect-error: several elements
     page.get("ul#a, ul#b");
     // @ts-expect-error: nothing in :not()
-    page.getAll("li:not()");
+    page.body.getAll("li:not()");
     // @ts-expect-error: a kind in :not()
-    page.getAll("li:not(b)");
+    page.body.getAll("li:not(b)");
     // @ts-expect-error: two classes in :not()
-    page.getAll("li:not(.a.b)");
+    page.body.getAll("li:not(.a.b)");
     // @ts-expect-error: a list in :not()
-    page.getAll("li:not(.a, .b)");
+    page.body.getAll("li:not(.a, .b)");
     // @ts-expect-error: a class after :not()
-    page.getAll("li:not(.a).b");
+    page.body.getAll("li:not(.a).b");
     // @ts-expect-error: no closing parenthesis
-    page.getAll("li:not(.a");
+    page.body.getAll("li:not(.a");
     // @ts-expect-error: more than an id
     page.get("li#a:not(.b)");
     // @ts-expect-error: another pseudo-class
-    page.getAll("li:is(.a)");
+    page.body.getAll("li:is(.a)");
     // @ts-expect-error: a pseudo-class
-    page.getAll("li:first-child");
+    page.body.getAll("li:first-child");
     // @ts-expect-error: an attribute before a class
-    page.getAll("li[title].a");
+    page.body.getAll("li[title].a");
     // @ts-expect-error: no name
-    page.getAll("li[]");
+    page.body.getAll("li[]");
     // @ts-expect-error: no quotes
-    page.getAll("li[title=a]");
+    page.body.getAll("li[title=a]");
     // @ts-expect-error: another operator
-    page.getAll('li[title~="a"]');
+    page.body.getAll('li[title~="a"]');
     // @ts-expect-error: two operators
-    page.getAll('li[title^$="a"]');
+    page.body.getAll('li[title^$="a"]');
     // @ts-expect-error: an operator without a value
-    page.getAll("li[title^]");
+    page.body.getAll("li[title^]");
     // @ts-expect-error: no closing bracket
-    page.getAll('li[title="a"');
+    page.body.getAll('li[title="a"');
     // @ts-expect-error: a backslash
-    page.getAll('li[title="\\a"]');
+    page.body.getAll('li[title="\\a"]');
     // @ts-expect-error: more than an id
     page.get("li#a[title]");
     // @ts-expect-error: a filter comes after a kind only
-    page.getAll("li.a", { classes: ["b"] });
+    page.body.getAll("li.a", { classes: ["b"] });
     // @ts-expect-error: only true, or a text
-    page.getAll("li", { attributes: { title: false } });
+    page.body.getAll("li", { attributes: { title: false } });
     // @ts-expect-error: one element has no filter
     page.get("li", { classes: ["a"] });
     // @ts-expect-error: any string
-    page.getAll(String(Math.random()));
+    page.body.getAll(String(Math.random()));
     // @ts-expect-error: closest() takes a kind
     page.body.closest("ul#a");
     // @ts-expect-error: a list has no value
@@ -274,12 +287,12 @@ test("a selector with a mistake doesn't compile", () => {
 
 test("the kind gives the properties of an element", () => {
   check((page, manual) => {
-    const [link] = page.getAll("a");
+    const [link] = page.body.getAll("a");
     expectTypeOf([link.href, link.target, link.rel, link.download]).toEqualTypeOf<string[]>();
     expectTypeOf(page.get("img#a").src).toEqualTypeOf<string>();
     expectTypeOf(page.get("label#a").htmlFor).toEqualTypeOf<string>();
     expectTypeOf(page.get("textarea#a").readOnly).toEqualTypeOf<boolean>();
-    expectTypeOf(page.getAll("input, select")[0].required).toEqualTypeOf<boolean>();
+    expectTypeOf(page.body.getAll("input, select")[0].required).toEqualTypeOf<boolean>();
     expectTypeOf(page.body.title).toEqualTypeOf<string>();
     expectTypeOf(manual.get("a#b").rel).toEqualTypeOf<string>();
     const field = page.get("input#a");
@@ -306,8 +319,8 @@ test("the kind gives the properties of an element", () => {
     // @ts-expect-error: a typo
     page.body.dir = "left";
     expectTypeOf(page.get("form#a").noValidate).toEqualTypeOf<boolean>();
-    expectTypeOf(page.getAll("details, dialog")[0].open).toEqualTypeOf<boolean>();
-    expectTypeOf(page.getAll("audio, video")[0].loop).toEqualTypeOf<boolean>();
+    expectTypeOf(page.body.getAll("details, dialog")[0].open).toEqualTypeOf<boolean>();
+    expectTypeOf(page.body.getAll("audio, video")[0].loop).toEqualTypeOf<boolean>();
     expectTypeOf(page.create("video").poster).toEqualTypeOf<string>();
     const item = page.get("li#a");
     expectTypeOf(item.aria.expanded).toEqualTypeOf<boolean>();
@@ -345,9 +358,13 @@ test("elements of different kinds are different types", () => {
   expectTypeOf<IElement<"ul">>().not.toExtend<IElement<"li">>();
   expectTypeOf<IInputElement>().toExtend<IElement>();
   check((page) => {
-    page.onValueChanged(({ target }) => {
-      expectTypeOf(target).toEqualTypeOf<AnyElement>();
-      if (target.kind === "checkbox") expectTypeOf(target.checked).toEqualTypeOf<boolean>();
+    page.body.on({
+      event: "valueChanged",
+      do: ({ triggeringElement }) => {
+        expectTypeOf(triggeringElement).toEqualTypeOf<AnyElement>();
+        if (triggeringElement.kind === "checkbox")
+          expectTypeOf(triggeringElement.checked).toEqualTypeOf<boolean>();
+      },
     });
   });
 });
@@ -376,7 +393,7 @@ test("only manual elements have an actor, with what their kind allows", () => {
     const [item] = manual.get("ul#a").getAll("li");
     expectTypeOf(item.actor).toEqualTypeOf<IElementActor>();
     expectTypeOf(item.closest("ul")?.actor).toEqualTypeOf<IElementActor | undefined>();
-    expectTypeOf(item).toExtend<IPointerEventReceiver>();
+    expectTypeOf(item).toExtend<IEventReceiver<"click" | "pointerDown">>();
     // @ts-expect-error: nobody types in a button
     manual.create("button").actor.type("a");
     // @ts-expect-error: the code has no actor
@@ -432,7 +449,11 @@ test("initial elements only take the options of their kind", () => {
 test("both modes take the same initial body", () => {
   check((page) => {
     const content = [
-      { kind: "button", content: ["Add"], onClick: ({ element }) => element.focus() },
+      {
+        kind: "button",
+        content: ["Add"],
+        on: [{ event: "click", do: ({ listenedElement }) => listenedElement.focus() }],
+      },
       "text",
       undefined,
     ] satisfies InitialContent[];
@@ -441,7 +462,11 @@ test("both modes take the same initial body", () => {
     createDeterministic().asManual((manual) => manual.withInitialBody(content));
     const fill = (body: IContentBuilder): void => {
       body.with("button", (button) =>
-        button.onClick(({ element }) => expectTypeOf(element).toEqualTypeOf<IButtonElement>()),
+        button.on({
+          event: "click",
+          do: ({ listenedElement }) =>
+            expectTypeOf(listenedElement).toEqualTypeOf<IButtonElement>(),
+        }),
       );
     };
     createWebPageProvider().asNative((one) => one.withInitialBody(fill));
@@ -467,10 +492,13 @@ test("new elements are typed at every level", () => {
           b
             .withText("Remove")
             .withAttribute("disabled")
-            .onClick(({ element, target, button }) => {
-              expectTypeOf(element).toEqualTypeOf<IButtonElement>();
-              target.remove();
-              expectTypeOf(button).toEqualTypeOf<PointerButton | undefined>();
+            .on({
+              event: "click",
+              do: ({ listenedElement, triggeringElement, button }) => {
+                expectTypeOf(listenedElement).toEqualTypeOf<IButtonElement>();
+                triggeringElement.remove();
+                expectTypeOf(button).toEqualTypeOf<PointerButton | undefined>();
+              },
             }),
         )
         .with([{ kind: "hr" }]),
@@ -487,10 +515,15 @@ test("new elements are typed at every level", () => {
           content: [
             {
               kind: "checkbox",
-              onValueChanged: ({ element, checked }) => {
-                expectTypeOf(checked).toEqualTypeOf<boolean>();
-                element.checked = checked;
-              },
+              on: [
+                {
+                  event: "valueChanged",
+                  do: ({ listenedElement, checked }) => {
+                    expectTypeOf(checked).toEqualTypeOf<boolean>();
+                    listenedElement.checked = checked;
+                  },
+                },
+              ],
             },
             t.name,
           ],
@@ -499,9 +532,14 @@ test("new elements are typed at every level", () => {
           kind: "button",
           attributes: { type: "button" },
           content: ["Remove"],
-          onClick: ({ element }) => {
-            expectTypeOf(element).toEqualTypeOf<IButtonElement>();
-          },
+          on: [
+            {
+              event: "click",
+              do: ({ listenedElement }) => {
+                expectTypeOf(listenedElement).toEqualTypeOf<IButtonElement>();
+              },
+            },
+          ],
         },
       ],
     });
@@ -510,59 +548,131 @@ test("new elements are typed at every level", () => {
       li,
       undefined,
       "text",
-      { kind: "input", onKeyDown: { Enter: (ev) => ev.key.length, "ControlOrMeta+S": save } },
+      {
+        kind: "input",
+        on: [
+          { event: "keyDown", key: "Enter", do: (ev) => ev.key.length },
+          { event: "keyDown", key: "ControlOrMeta+S", do: save },
+          undefined,
+        ],
+      },
     ]);
     const number = page.create({
       kind: "input[type='number']",
       attributes: { max: 10, value: 3 },
-      onValueChanging: ({ value }) => {
-        expectTypeOf(value).toEqualTypeOf<number | undefined>();
-      },
+      on: [
+        {
+          event: "valueChanging",
+          do: ({ value }) => {
+            expectTypeOf(value).toEqualTypeOf<number | undefined>();
+          },
+        },
+      ],
     });
     expectTypeOf(number).toEqualTypeOf<IInputElement<"number">>();
     page.get("input#name").value.trim();
     page.create("input", { type: "email" }).value.trim();
-    const [any] = page.getAll("input");
+    const [any] = page.body.getAll("input");
     expectTypeOf(any.value).toEqualTypeOf<string | number | undefined>();
-    page.onClick("button.primary", ({ element }) => {
-      expectTypeOf(element).toEqualTypeOf<IButtonElement>();
+    page.body.on({
+      event: "click",
+      where: "button.primary",
+      do: ({ listenedElement }) => {
+        expectTypeOf(listenedElement).toEqualTypeOf<IButtonElement>();
+      },
     });
-    page.onClick(({ element, target }) => {
-      expectTypeOf(element).toEqualTypeOf<undefined>();
-      expectTypeOf(target).toEqualTypeOf<AnyElement>();
+    page.body.on({
+      event: "click",
+      do: ({ listenedElement, triggeringElement }) => {
+        expectTypeOf(listenedElement).toEqualTypeOf<IPlainElement<"body">>();
+        expectTypeOf(triggeringElement).toEqualTypeOf<AnyElement>();
+      },
     });
-    page.get("input#a").onValueChanged(({ value, element }) => {
-      value.trim();
-      expectTypeOf(element.value).toEqualTypeOf<string>();
+    page.get("input#a").on({
+      event: "valueChanged",
+      do: ({ value, listenedElement }) => {
+        value.trim();
+        expectTypeOf(listenedElement.value).toEqualTypeOf<string>();
+      },
     });
-    page.onKeyDown("ControlOrMeta+S", (ev) => ev.skipBrowserAction());
-    page.onKeyDown("input", "Enter", ({ element }) => element.value);
-    page.onKeyDown("input", ({ key }) => key);
-    page.onOpenChanged("details", ({ open, element }) => {
-      element.open = !open;
+    page.body.on({ event: "keyDown", key: "ControlOrMeta+S", do: (ev) => ev.skipBrowserAction() });
+    page.body.on({
+      event: "keyDown",
+      where: "input",
+      key: "Enter",
+      do: ({ listenedElement }) => listenedElement.value,
     });
-    page.get("details#a").onOpenChanged(({ open }) => open);
-    page.onFocused("input, select", ({ element }) => element.name);
+    page.body.on({ event: "keyDown", where: "input", do: ({ key }) => key });
+    page.body.on({
+      event: "openChanged",
+      where: "details",
+      do: ({ open, listenedElement }) => {
+        listenedElement.open = !open;
+      },
+    });
+    page.get("details#a").on({ event: "openChanged", do: ({ open }) => open });
+    page.body.on({
+      event: "focused",
+      where: "input, select",
+      do: ({ listenedElement }) => listenedElement.name,
+    });
+    page.body.on({ event: "keyUp", key: "Space", do: ({ modifiers }) => modifiers.shift });
+    page.body.on({
+      event: "sizeChanged",
+      do: ({ size }) => expectTypeOf(size).toEqualTypeOf<ISize>(),
+    });
+    page.get("canvas#a").on({
+      event: "sizeChanged",
+      do: ({ listenedElement, size }) => {
+        listenedElement.width = size.width;
+      },
+    });
+    page.body.on({
+      event: "visibilityChanged",
+      do: ({ visible }) => expectTypeOf(visible).toEqualTypeOf<boolean>(),
+    });
+    page.body.on({
+      event: "selectionChanged",
+      do: ({ text, triggeringElement }) => {
+        expectTypeOf(text).toEqualTypeOf<string>();
+        expectTypeOf(triggeringElement).toEqualTypeOf<AnyElement>();
+      },
+    });
+    page.get("img#a").on({ event: "loaded", do: ({ listenedElement }) => listenedElement.src });
+    page.body.on({
+      event: "loadFailed",
+      where: "img, video",
+      do: ({ listenedElement }) => listenedElement.src,
+    });
+    page.on({ event: "leaving", do: (ev) => ev.askToConfirm() });
     page.create("details", (d) =>
       d
-        .onOpenChanged(({ element }) => element.open)
+        .on({ event: "openChanged", do: ({ listenedElement }) => listenedElement.open })
         .with("summary")
-        .onClick(save),
+        .on({ event: "click", do: save }),
     );
     const h = (ev: IKeyEvent): void => {
       expectTypeOf(ev.key).toEqualTypeOf<string>();
     };
-    page.onKeyDown(h);
-    page.get("input#a").onKeyDown(h);
-    const draw = (c: IPointerEventReceiver): void => {
-      c.onPointerDown(({ position: { x } }) => x);
+    page.body.on({ event: "keyDown", do: h });
+    page.get("input#a").on({ event: "keyDown", do: h });
+    const draw = (c: IEventReceiver<"pointerDown" | "pointerMove">): void => {
+      c.on({ event: "pointerDown", do: ({ position: { x } }) => x });
+      // @ts-expect-error: it didn't ask for this one
+      c.on({ event: "click", do: () => {} });
     };
     draw(page.get("canvas#a"));
-    draw(page);
-    const all = (c: IPageEventReceiver): void => {
-      c.onClick(() => {});
+    draw(page.body);
+    const watch = (c: IEventReceiver<"openChanged">): void => {
+      c.on({ event: "openChanged", do: ({ open }) => open });
     };
-    all(page);
+    watch(page.get("details#a"));
+    // @ts-expect-error: only a details opens
+    watch(li);
+    const all = (c: IEventReceiver): void => {
+      c.on({ event: "click", do: () => {} });
+    };
+    all(page.body);
     all(li);
     expectTypeOf(li).toExtend<IElement>();
     expectTypeOf(li).toExtend<AnyElement>();
@@ -576,7 +686,7 @@ test("new elements are typed at every level", () => {
     li.getAll("b, i", { level: "children" });
     items.content.add([page.create("li"), "x"] satisfies ElementContent[]);
     const f = (_event: IPageEvent): void => {};
-    page.onClick(f);
+    page.body.on({ event: "click", do: f });
     page.create("a", { href: "/", target: "_blank", colspan: undefined } as never);
     page.create("td", { colspan: 2, "aria-labelledby": "a", role: "cell" });
   });
@@ -599,10 +709,19 @@ test("the elements of a manual page have an actor, new ones too", () => {
     const n = page.get("input#a[type='number']");
     n.value = 3;
     n.actor.type("x");
-    expectTypeOf(page.getAll("form select.a")[0].actor).toEqualTypeOf<ISelectActor>();
+    expectTypeOf(page.body.getAll("form select.a")[0].actor).toEqualTypeOf<ISelectActor>();
+    page.actor.resize({ width: 400, height: 800 });
+    page.actor.leave().isConfirmationAsked satisfies boolean;
+    page.get("img#a").actor.load();
+    page.get("img#a").actor.failToLoad();
+    page.get("video#a").actor.failToLoad();
+    // @ts-expect-error: the browser never says it for a video
+    page.get("video#a").actor.load();
+    // @ts-expect-error: a list loads nothing
+    li.actor.load();
     page.body.closest("ul")?.actor.click();
     page.body.getAll("ul > li")[0].getAll("b")[0].actor.click();
-    for (const x of page.getAll("input, select")) {
+    for (const x of page.body.getAll("input, select")) {
       if (x.kind === "select") x.actor.selectOption("a");
       else x.actor.type("b");
     }
@@ -612,8 +731,12 @@ test("the elements of a manual page have an actor, new ones too", () => {
     void li.prepareSwap((next) => void next.actor.click()).then((s) => s.swap().actor.click());
     expectTypeOf(i).toExtend<IInputElement>();
     expectTypeOf(li).toExtend<IElement>();
-    li.onClick(({ element }) => element.actor.click());
-    page.onClick("li", ({ element }) => element.actor.click());
+    li.on({ event: "click", do: ({ listenedElement }) => listenedElement.actor.click() });
+    page.body.on({
+      event: "click",
+      where: "li",
+      do: ({ listenedElement }) => listenedElement.actor.click(),
+    });
   });
 });
 
@@ -639,11 +762,44 @@ test("a mistake in a new element, an event or a facet doesn't compile", () => {
     // @ts-expect-error: nothing goes in a line break
     c.add("br", (br) => br.withText("x"));
     // @ts-expect-error: only a details opens
-    c.add([{ kind: "li", onOpenChanged: () => {} }]);
-    // @ts-expect-error: this event stays on its element
-    page.onFocused(() => {});
+    c.add([{ kind: "li", on: [{ event: "openChanged", do: () => {} }] }]);
+    // @ts-expect-error: a selector needs what it finds later, so not here
+    c.add([{ kind: "ul", on: [{ event: "click", where: "li", do: () => {} }] }]);
+    // @ts-expect-error: a click has no key
+    c.add([{ kind: "li", on: [{ event: "click", key: "S", do: () => {} }] }]);
+    // @ts-expect-error: a click has no key
+    page.body.on({ event: "click", key: "S", do: () => {} });
+    // @ts-expect-error: a key that goes up is alone
+    page.body.on({ event: "keyUp", key: "Control+S", do: () => {} });
+    // @ts-expect-error: nor has its event
+    page.body.on({ event: "click", do: ({ key }) => key });
+    // @ts-expect-error: the browser has already written it
+    page.body.on({ event: "valueChanging", do: (ev) => ev.skipBrowserAction() });
+    page.body.on({ event: "valueChanging", do: (ev) => ev.stop() });
+    // @ts-expect-error: it goes to no parent
+    page.get("input#a").on({ event: "focused", do: (ev) => ev.stop() });
+    // @ts-expect-error: nor does this one
+    page.get("li#a").on({ event: "pointerEnter", do: (ev) => ev.stop() });
+    // @ts-expect-error: there is nothing to skip
+    page.get("img#a").on({ event: "loaded", do: (ev) => ev.skipBrowserAction() });
+    // @ts-expect-error: unknown event
+    page.body.on({ event: "onClick", do: () => {} });
+    // @ts-expect-error: a button loads nothing
+    page.get("button#a").on({ event: "loaded", do: () => {} });
+    // @ts-expect-error: nor does a list
+    page.body.on({ event: "loaded", where: "img, ul", do: () => {} });
+    // @ts-expect-error: the browser never says it for an iframe
+    page.get("iframe#a").on({ event: "loadFailed", do: () => {} });
+    // @ts-expect-error: only on the element itself
+    page.body.on({ event: "sizeChanged", where: "li", do: () => {} });
+    // @ts-expect-error: it is about the page
+    page.get("li#a").on({ event: "selectionChanged", do: () => {} });
+    // @ts-expect-error: the page itself can only be left
+    page.on({ event: "click", do: () => {} });
+    // @ts-expect-error: the body has it
+    page.getAll("li");
     // @ts-expect-error: only a details opens
-    page.onOpenChanged("li", () => {});
+    page.body.on({ event: "openChanged", where: "li", do: () => {} });
     // @ts-expect-error: say it with the kind
     page.create("input", { type: "number" });
     // @ts-expect-error: say it with the kind
@@ -657,9 +813,9 @@ test("a mistake in a new element, an event or a facet doesn't compile", () => {
     // @ts-expect-error: the place is "previous"
     page.body.addSiblingAt("before", "li");
     // @ts-expect-error: unknown key
-    page.onKeyDown("Contol+S", () => {});
+    page.body.on({ event: "keyDown", key: "Contol+S", do: () => {} });
     // @ts-expect-error: unknown kind
-    page.onClick("buton", () => {});
+    page.body.on({ event: "click", where: "buton", do: () => {} });
     // @ts-expect-error: unknown level
     page.get("ul#a").getAll("li", { level: "child" });
     // @ts-expect-error: a page has only one body

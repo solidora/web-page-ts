@@ -2,6 +2,7 @@ import { attachAddons, type IAddon, type INativeAddonHost, withAddon } from "./a
 import type { InitialBody } from "./content-types.ts";
 import type { INativeDocument } from "./native-dom.ts";
 import { NativeStage } from "./native-stage.ts";
+import { NativeView } from "./native-view.ts";
 import { type NewContent, readInitialBody } from "./new-elements.ts";
 import { createPage } from "./page.ts";
 import type { IWebPageProvider } from "./types.ts";
@@ -85,6 +86,7 @@ function createNativePage(
   const created = createPage(document, {
     isMac: isApple(navigator?.platform),
     stage: new NativeStage(document),
+    view: new NativeView(document),
     initialBody,
   });
   attachAddons({ ...created, mode: "native" }, addons);

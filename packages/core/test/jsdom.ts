@@ -4,11 +4,20 @@ import { JSDOM } from "jsdom";
 /** What the tests use of a browser's window. */
 export interface ITestWindow {
   readonly document: {
+    readonly documentElement: ITestNode;
     readonly body: { innerHTML: string };
     getElementById(id: string): ITestNode;
     createElement(name: string): ITestNode;
     createElementNS(namespace: string, name: string): ITestNode;
+    getSelection(): {
+      toString: () => string;
+      selectAllChildren(node: ITestNode): void;
+      removeAllRanges(): void;
+    };
+    dispatchEvent(event: unknown): boolean;
   };
+  dispatchEvent(event: unknown): boolean;
+  innerWidth: number;
   readonly Event: new (type: string, init?: object) => unknown;
   readonly KeyboardEvent: new (type: string, init?: object) => unknown;
   readonly PointerEvent: new (type: string, init?: object) => unknown;
@@ -17,6 +26,7 @@ export interface ITestWindow {
 interface ITestNode {
   id: string;
   type: string;
+  readonly lastChild: ITestNode;
   append(...children: unknown[]): void;
   dispatchEvent(event: unknown): boolean;
   setAttribute(name: string, value: string): void;

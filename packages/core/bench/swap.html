@@ -113,18 +113,21 @@
         });
       }
 
-      page.get("button#run").onClick(async () => {
-        const rows = page.get("input#rows[type='number']").value;
-        const state = page.get("p#state");
-        page.get("tbody#results").content.clear();
-        page.get("button#run").disabled = true;
-        state.content.text = "Running: keep this page visible.";
-        await run("Not prepared", replace, rows, 0);
-        await run("prepareSwap() and swap()", swap, rows, 0);
-        await run("Not prepared, 10 more rows", replace, rows, 10);
-        await run("prepareSwap() and swap(), 10 more rows", swap, rows, 10);
-        state.content.text = "Done.";
-        page.get("button#run").disabled = false;
+      page.get("button#run").on({
+        event: "click",
+        do: async () => {
+          const rows = page.get("input#rows[type='number']").value;
+          const state = page.get("p#state");
+          page.get("tbody#results").content.clear();
+          page.get("button#run").disabled = true;
+          state.content.text = "Running: keep this page visible.";
+          await run("Not prepared", replace, rows, 0);
+          await run("prepareSwap() and swap()", swap, rows, 0);
+          await run("Not prepared, 10 more rows", replace, rows, 10);
+          await run("prepareSwap() and swap(), 10 more rows", swap, rows, 10);
+          state.content.text = "Done.";
+          page.get("button#run").disabled = false;
+        },
       });
     </script>
   </body>

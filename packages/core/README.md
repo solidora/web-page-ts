@@ -11,7 +11,7 @@
 
 ## Solid web pages. Own DOM. Better tests.
 
-`@solidora/web-page` is a plain and DI-friendly object that replaces direct calls to `document` and `window`: find and change elements, and react to clicks, typing and keyboard shortcuts.
+`@solidora/web-page` is a plain and DI-friendly object that replaces direct calls to `document` and `window`: find and change elements, and react to clicks, typing, keyboard shortcuts and new sizes.
 
 The browser's page in production, a page in memory whose actor is your test in tests.  
 ESM and CommonJS, for browsers. The deterministic provider also runs in Node, Deno, Bun and Workers.
@@ -41,7 +41,8 @@ Pages are scoped per call site and never leak into unrelated code, making tests 
 - **An actor for your tests**: clicks, typing, shortcuts, drags and choices send the same events as a browser, in the same order.
 - **Only in tests**: the code can't use the actor, as production elements don't have one.
 - **Any keyboard**: test the shortcuts of a Mac on any computer.
-- **Narrow interfaces**: code can ask for only what it uses, such as `IPointerEventReceiver`.
+- **One way to listen**: `on({ event: "click", where: "button.remove", do: ... })`, where each event only takes and gives what makes sense for it.
+- **Narrow interfaces**: code can ask for only what it uses, such as `IEventReceiver<"pointerDown">`.
 - **Extensible**: add your own features to the page, with [addons](#addons).
 - **No dependency**, and tree-shakable: no deterministic web page providers bundled when not imported.
 
@@ -66,14 +67,25 @@ class TaskList {
     const name = page.get("input#name");
     const tasks = page.get("ul#tasks");
 
-    page.get("button#add").onClick(() => {
-      tasks.content.add("li", { class: "task" }, (task) => task.withText(name.value));
-      name.value = "";
+    page.get("button#add").on({
+      event: "click",
+      do: () => {
+        tasks.content.add("li", { class: "task" }, (task) => task.withText(name.value));
+        name.value = "";
+      },
     });
-    tasks.onClick("li", ({ element }) => element.remove());
-    page.onKeyDown("ControlOrMeta+S", (event) => {
-      event.skipBrowserAction();
-      save(tasks.getAll("li").map((task) => task.content.text));
+    tasks.on({
+      event: "click",
+      where: "li",
+      do: ({ listenedElement }) => listenedElement.remove(),
+    });
+    page.body.on({
+      event: "keyDown",
+      key: "ControlOrMeta+S",
+      do: (event) => {
+        event.skipBrowserAction();
+        save(tasks.getAll("li").map((task) => task.content.text));
+      },
     });
   }
 }
@@ -106,7 +118,7 @@ it("adds, removes and saves tasks", () => {
   // do what a user does
   page.get("input#name").actor.type("Call Ada");
   page.get("button#add").actor.click();
-  page.getAll("ul#tasks > li")[0].actor.click(); // removes "Buy bread"
+  page.body.getAll("ul#tasks > li")[0].actor.click(); // removes "Buy bread"
   page.actor.press("Control+S");
 
   expect(save).toHaveBeenCalledWith(["Call Ada"]);
@@ -117,20 +129,27 @@ Similar idea for the pointer - a drawing that asks only for what it uses, and kn
 
 ```typescript
 // PROD: a drawing, injected with a native element
-import { createWebPageProvider, type IPointerEventReceiver } from "@solidora/web-page";
+import { createWebPageProvider, type IEventReceiver } from "@solidora/web-page";
 
 class Drawing {
   readonly points: [number, number][] = [];
 
-  constructor(canvas: IPointerEventReceiver) {
-    canvas.onPointerDown(() => {
-      const move = canvas.onPointerMove(({ position }) => {
-        this.points.push([position.x, position.y]);
-      });
-      const up = canvas.onPointerUp(() => {
-        move.dispose();
-        up.dispose();
-      });
+  constructor(canvas: IEventReceiver<"pointerDown" | "pointerMove" | "pointerUp">) {
+    canvas.on({
+      event: "pointerDown",
+      do: () => {
+        const move = canvas.on({
+          event: "pointerMove",
+          do: ({ position }) => this.points.push([position.x, position.y]),
+        });
+        const up = canvas.on({
+          event: "pointerUp",
+          do: () => {
+            move.dispose();
+            up.dispose();
+          },
+        });
+      },
     });
   }
 }
@@ -207,15 +226,23 @@ createWebPageProvider()
 
 ## Baseline API
 
+### The page and its body
+
+`page.body` is everything that the page displays: you search it, add to it and listen to it, as you do with any other element. It is more than the `<body>` of HTML, which can end before the bottom of the window: a click in the empty space below is one on `page.body` too.
+
+The page itself only has what is not about what it displays: `get`, which finds any element by its id, `create`, for an element that isn't displayed yet, and `on`, for [the user who leaves](#leaving-the-page).
+
 ### Elements
 
 An element is found by its kind, which gives its type, and by a CSS selector for more. Kinds are the HTML tag names, but for `"checkbox"` and `"radio"`, which are inputs in HTML.
+
+`get` is on the page, and the others on `page.body` and on every element:
 
 | Method                                        | Gives                                                                 |
 | --------------------------------------------- | --------------------------------------------------------------------- |
 | `get("kind#id")`                              | The element. Throws when it is missing                                |
 | `get(kind, { id })`                           | The same, for any id                                                  |
-| `getAll(kind)`                                | Every element of this kind, in page order: elements also have it      |
+| `getAll(kind)`                                | Every element of this kind inside, in page order                      |
 | `getAll(kind, filter)`                        | Those that have some classes and attributes                           |
 | `getAll(selector)`                            | Every element that a selector finds, e.g. `"ul#tasks > li.done"`      |
 | `element.getAll("li", { level: "children" })` | Only what is directly inside: the default level is `"descendants"`    |
@@ -225,7 +252,7 @@ An element is found by its kind, which gives its type, and by a CSS selector for
 `get` also throws when the element is of another kind. For an element that may be missing, use the list, which is then empty:
 
 ```typescript
-const [banner] = page.getAll("div#banner");
+const [banner] = page.body.getAll("div#banner");
 banner?.remove();
 ```
 
@@ -236,10 +263,10 @@ TypeScript reads the selector: its last part gives the type of the elements, and
 ```typescript
 page.get("input#name").value;
 page.get(`li#task-${number}`).remove();
-page.getAll("checkbox.urgent").filter(({ checked }) => checked);
-page.getAll("ul#tasks > li.done").forEach((task) => task.remove());
-page.getAll('a[target="_blank"]').forEach((link) => (link.rel = "noopener"));
-page.getAll("select, textarea").map(({ value }) => value);
+page.body.getAll("checkbox.urgent").filter(({ checked }) => checked);
+page.body.getAll("ul#tasks > li.done").forEach((task) => task.remove());
+page.body.getAll('a[target="_blank"]').forEach((link) => (link.rel = "noopener"));
+page.body.getAll("select, textarea").map(({ value }) => value);
 ```
 
 | Selector             | Finds                                                                         |
@@ -266,8 +293,8 @@ Ids, classes and values with characters that CSS uses go outside of the selector
 
 ```typescript
 page.get("li", { id: "1.2" });
-page.getAll("li", { classes: ["done", "md:flex"] });
-page.getAll("a", { attributes: { title: 'Say "hi"', target: true } });
+page.body.getAll("li", { classes: ["done", "md:flex"] });
+page.body.getAll("a", { attributes: { title: 'Say "hi"', target: true } });
 ```
 
 Elements must have all of it. `true` is for an attribute that is there, whatever its value: `{ "aria-hidden": true }` also finds `aria-hidden="false"`, and `{ "aria-hidden": "true" }` doesn't.
@@ -365,15 +392,16 @@ aria.role = "menuitm"; // doesn't compile
 `content.add` creates an element at the end of another one, and gives it. The attributes have their names of HTML, and a function describes the rest. Both are optional:
 
 ```typescript
-const task = page
-  .get("ul#tasks")
-  .content.add("li", { class: "task", "data-task": 3 }, (li) =>
-    li
-      .with("label", (label) => label.with("checkbox").withText("Buy bread"))
-      .with("button", { type: "button" }, (button) =>
-        button.withText("Remove").onClick(({ element }) => element.closest("li")?.remove()),
-      ),
-  );
+const task = page.get("ul#tasks").content.add("li", { class: "task", "data-task": 3 }, (li) =>
+  li
+    .with("label", (label) => label.with("checkbox").withText("Buy bread"))
+    .with("button", { type: "button" }, (button) =>
+      button.withText("Remove").on({
+        event: "click",
+        do: ({ listenedElement }) => listenedElement.closest("li")?.remove(),
+      }),
+    ),
+);
 ```
 
 Or describe them as plain objects, for instance from your own data. A content is always a list, of objects, texts, and elements that exist already, which then move. An `undefined` one is skipped:
@@ -385,8 +413,10 @@ const toItem = (text: string, isUrgent: boolean): ElementDeclaration => ({
   kind: "li",
   attributes: { class: "task" },
   content: [text, isUrgent ? { kind: "b", content: ["!"] } : undefined],
-  onClick: ({ element }) => element.classes.toggle("done"),
-  onKeyDown: { Delete: ({ element }) => element.remove() },
+  on: [
+    { event: "click", do: ({ listenedElement }) => listenedElement.classes.toggle("done") },
+    { event: "keyDown", key: "Delete", do: ({ listenedElement }) => listenedElement.remove() },
+  ],
 });
 page.get("ul#tasks").content.replaceWith([toItem("Buy bread", true), toItem("Call Ada", false)]);
 ```
@@ -409,37 +439,91 @@ In a function, `withAttribute("hidden")` is the same as `{ hidden: true }`, and 
 
 ### Events
 
-The page and its elements have the same methods. Each one gives a single object, with the `element` that listens (`undefined` for the page itself), the `target` where it happened, and more:
-
-| Methods                                                                | The event also has                                      |
-| ---------------------------------------------------------------------- | ------------------------------------------------------- |
-| `onClick`, `onPointerDown`, `onPointerMove`, `onPointerUp`             | `position`, `button`, `buttonNumber`, `modifiers`       |
-| `onPointerEnter`, `onPointerLeave`                                     | the same                                                |
-| `onKeyDown`, `onKeyUp`                                                 | `key`, `isRepeated`, `modifiers`                        |
-| `onValueChanging` (each character), `onValueChanged` (once it is done) | `value`, or `checked` for a checkbox and a radio button |
-| `onFocused`, `onUnfocused`                                             |                                                         |
-| `onOpenChanged`, for a `details`                                       | `open`                                                  |
+Every element listens with `on`, and so does `page.body`:
 
 ```typescript
-const listener = page.onKeyDown("Control+Shift+K", (event) => event.skipBrowserAction());
+const listener = page.body.on({
+  event: "keyDown",
+  key: "ControlOrMeta+S",
+  do: (event) => event.skipBrowserAction(),
+});
 listener.dispose(); // stops listening
-
-page.onKeyDown(({ key }) => console.log(key)); // every key
 ```
 
-With a selector first, they listen to all the elements inside that it finds, even those that you add later:
+`do` gets a single object, with the `listenedElement`, the `triggeringElement` that the event comes from, which can be inside of it, and more:
+
+| Events                                                                      | The object also has                                                                |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `"click"`, `"pointerDown"`, `"pointerMove"`, `"pointerUp"`                  | `position`, `button`, `buttonNumber`, `modifiers`, `stop()`, `skipBrowserAction()` |
+| `"pointerEnter"`, `"pointerLeave"`                                          | `position`, `button`, `buttonNumber`, `modifiers`                                  |
+| `"keyDown"`, `"keyUp"`                                                      | `key`, `isRepeated`, `modifiers`, `stop()`, `skipBrowserAction()`                  |
+| `"valueChanging"` (each character), `"valueChanged"` (once done)            | `value`, or `checked` for a checkbox and a radio button, and `stop()`              |
+| `"focused"`, `"unfocused"`                                                  |                                                                                    |
+| `"openChanged"`, for a `details`                                            | `open`                                                                             |
+| `"loaded"`, for `img`, `iframe`, `embed`, `object` and `track`              |                                                                                    |
+| `"loadFailed"`, for `img`, `audio`, `video`, `source`, `object` and `track` |                                                                                    |
+| `"sizeChanged"`                                                             | `size`, without `triggeringElement`                                                |
+| `"visibilityChanged"`, on `page.body`                                       | `visible`, without `triggeringElement`                                             |
+| `"selectionChanged"`, on `page.body`                                        | `text`                                                                             |
+
+`skipBrowserAction()` skips what the browser would do by itself, such as following a link.
+
+TypeScript knows all of this: an event on a kind that doesn't have it, or a `key` on a click, doesn't compile.
+
+#### Listening to what is inside
+
+With `where`, a selector, an element listens to the elements inside that it finds, even those that you add later. `listenedElement` is then the one that it found:
 
 ```typescript
-page.get("ul#tasks").onClick("button.remove", ({ element }) => element.closest("li")?.remove());
-page.onKeyDown("input", "Enter", ({ element }) => element.unfocus());
+page.get("ul#tasks").on({
+  event: "click",
+  where: "button.remove",
+  do: ({ listenedElement }) => listenedElement.closest("li")?.remove(),
+});
+page.body.on({
+  event: "keyDown",
+  where: "input",
+  key: "Enter",
+  do: ({ listenedElement }) => listenedElement.unfocus(),
+});
 ```
 
-- An event goes from its element to the parents, then to the page, until `event.stop()`.
-- `onPointerEnter`, `onPointerLeave`, `onFocused`, `onUnfocused` and `onOpenChanged` are about one element only: to hear those of the elements inside, a parent or the page needs a selector.
-- `onOpenChanged` also tells what the code opens or closes. A browser says it a little later, and once for several changes in a row, but a page in memory says each one at once.
-- `button` is `"primary"`, `"middle"`, `"secondary"` or `"extra"`, for any other one. `buttonNumber` tells the extra ones apart: 4, 5 and so on. Both are `undefined` when the pointer only moves.
+When the user clicks on a `<b>` in such a button, `listenedElement` is the button and `triggeringElement` is the `b`. The DOM calls the latter `target`.
 
-A shortcut is a key after its modifiers, always in the order `Control`, `Alt`, `Shift`. `Meta` is Command on a Mac, and `ControlOrMeta` is Command on a Mac but Control elsewhere. It has to be exact: `"Control+S"` doesn't react to Control+Shift+S. Letters are in upper case: `"s"` is a selector, for the `<s>` elements.
+- Events with `stop()` go from their element to the parents, then to the body, until a listener calls it.
+- `"pointerEnter"`, `"pointerLeave"`, `"focused"`, `"unfocused"`, `"openChanged"`, `"loaded"` and `"loadFailed"` are about one element only: to hear those of the elements inside, a parent needs `where`.
+- `"sizeChanged"`, `"visibilityChanged"` and `"selectionChanged"` have no `where`, and neither do the listeners of a [new element](#new-elements) that is a plain object.
+
+#### Keys
+
+`key` is optional: without it, `do` gets every key.
+
+- For `"keyDown"`, it is a shortcut: a key after its modifiers, always in the order `Control`, `Alt`, `Shift`. `Meta` is Command on a Mac, and `ControlOrMeta` is Command on a Mac but Control elsewhere. It has to be exact: `"Control+S"` doesn't react to Control+Shift+S.
+- For `"keyUp"`, it is a key alone, such as `"Space"`, whatever else is held.
+
+#### Good to know
+
+- On `page.body`, `"pointerEnter"` and `"pointerLeave"` are about the whole page, and `"sizeChanged"` about the part of the browser that shows it.
+- `button` is `"primary"`, `"middle"`, `"secondary"` or `"extra"`, for any other one. `buttonNumber` tells the extra ones apart: 4, 5 and so on. Both are `undefined` when the pointer only moves.
+- `"openChanged"` and `"sizeChanged"` also tell what the code does, and never what was already so when you began to listen. A browser says it a little later, and once for several changes in a row, but a page in memory says each one at once.
+- A browser never tells the size of what is in a line of text, such as a `span`.
+- `"loaded"` isn't told for what was already there: listen before you set the `src`.
+- `"selectionChanged"` gives the `text` that is now selected, in the page or in a field, or `""` for nothing. Its `triggeringElement` contains all of it.
+
+#### Leaving the page
+
+The page itself has one event, for what would be lost:
+
+```typescript
+page.on({
+  event: "leaving",
+  do: ({ askToConfirm }) => {
+    if (!isSaved) askToConfirm();
+  },
+});
+```
+
+The browser then asks the user, in its own words, whether they really leave. It only does so when they have already used the page.
 
 ### Swapping a section
 
@@ -460,7 +544,7 @@ const tasks = prepared.swap(); // shows it, and gives the new list
 - Use the same ids in both versions: the new one only gets them at the swap, so `get` always finds what the user sees.
 - What has the same id and the same kind in both versions keeps its focus, its scroll position, and what the user typed, checked or chose. The rest is new.
 - A swap never waits for the user. If they press a button before it and release after it, the button with the same id gets the click, without the few permissions that a browser only gives to a real click, such as opening a window.
-- Listeners stay on the old elements: put them on the page or on a parent of the section, with a selector, or add them to the new elements. After an `await`, an element that you found before may be an old one: find it again.
+- Listeners stay on the old elements: put them on `page.body` or on a parent of the section, with `where`, or add them to the new elements. After an `await`, an element that you found before may be an old one: find it again.
 - Any element of the page can be swapped, but not the body.
 
 With 1,000 rows, showing the new version took 4 ms in Chrome and 9 ms in Firefox, instead of 30 ms and 25 ms. How much you gain depends on the page:
@@ -473,14 +557,20 @@ With 1,000 rows, showing the new version took 4 ms in Chrome and 9 ms in Firefox
 
 The actor does what a user can do on the page. Every element of a manual page has an `actor`:
 
-| Method                                     | On                          |
-| ------------------------------------------ | --------------------------- |
-| `actor.click()`                            | Every element               |
-| `actor.pointerDown()`                      | Every element               |
-| `actor.pointerMove()`, `actor.pointerUp()` | Every element, and the page |
-| `actor.press("Control+S")`                 | Every element, and the page |
-| `actor.type("Ada")`                        | `input` and `textarea`      |
-| `actor.selectOption("BE")`                 | `select`                    |
+| Method                                      | On                          |
+| ------------------------------------------- | --------------------------- |
+| `actor.click()`                             | Every element               |
+| `actor.pointerDown()`                       | Every element               |
+| `actor.pointerMove()`, `actor.pointerUp()`  | Every element, and the page |
+| `actor.pointerLeave()`                      | The page                    |
+| `actor.press("Control+S")`                  | Every element, and the page |
+| `actor.type("Ada")`                         | `input` and `textarea`      |
+| `actor.selectOption("BE")`                  | `select`                    |
+| `actor.selectText("Ada")`                   | Every element               |
+| `actor.resize({ width: 400, height: 800 })` | Every element, and the page |
+| `actor.hide()`, `actor.show()`              | The page                    |
+| `actor.leave()`                             | The page                    |
+| `actor.load()`, `actor.failToLoad()`        | What can be loaded          |
 
 On the page, they act where the focus or the pointer is. Those of the pointer take a `position` and `modifiers`, and a `button` when one goes down or up (`"extra"` needs its `buttonNumber`). Those that send one event say whether the code skipped the action of the browser:
 
@@ -488,6 +578,14 @@ On the page, they act where the focus or the pointer is. Those of the pointer ta
 page.get("canvas#drawing").actor.pointerDown({ position: { x: 5, y: 6 }, button: "secondary" });
 page.get("canvas#drawing").actor.pointerUp({ modifiers: { shift: true } });
 expect(page.actor.press("Control+S").isBrowserActionSkipped).toBe(true);
+```
+
+There is no layout in memory, and nothing is loaded: `resize`, `load` and `failToLoad` are for your test to say what a browser would. `leave` stays on the page, and says whether the code asked to confirm:
+
+```typescript
+page.get("img#logo").actor.failToLoad();
+page.actor.resize({ width: 400, height: 800 });
+expect(page.actor.leave().isConfirmationAsked).toBe(false);
 ```
 
 The actor does what a browser would let a user do: a click gives the focus, checks a checkbox, goes from a label to its field and opens a `details` from its `summary`, and a disabled button, or one in a disabled `fieldset`, has no click. An error thrown by one of your listeners goes up to the test.
@@ -514,7 +612,7 @@ const formsAddon = (): IAddon<IWithForms> => ({
   attach: ({ page }) => ({
     forms: {
       setDisabled(isDisabled) {
-        for (const button of page.getAll("button")) button.disabled = isDisabled;
+        for (const button of page.body.getAll("button")) button.disabled = isDisabled;
       },
     },
   }),

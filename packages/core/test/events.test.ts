@@ -53,65 +53,115 @@ describe.each(BOTH_MODES)("the events of a %s page", (_, open) => {
   it("that stay on their element are found with a selector", () => {
     const page = openPage();
     const log: string[] = [];
-    page.onFocused("input, select", ({ element, target }) => {
-      expect(element).toBe(target);
-      log.push(`page:${element.id}`);
+    page.body.on({
+      event: "focused",
+      where: "input, select",
+      do: ({ listenedElement, triggeringElement }) => {
+        expect(listenedElement).toBe(triggeringElement);
+        log.push(`body:${listenedElement.id}`);
+      },
     });
-    page.get("form#form").onFocused("input", ({ element }) => log.push(`form:${element.id}`));
-    page.get("input#name").onFocused((event) => {
-      event.stop();
-      log.push(`itself:${event.element.id}`);
+    page.get("form#form").on({
+      event: "focused",
+      where: "input",
+      do: ({ listenedElement }) => log.push(`form:${listenedElement.id}`),
     });
-    const listening = page.onUnfocused("input", ({ element }) => log.push(`-${element.id}`));
+    page.get("input#name").on({
+      event: "focused",
+      do: ({ listenedElement }) => log.push(`itself:${listenedElement.id}`),
+    });
+    const listening = page.body.on({
+      event: "unfocused",
+      where: "input",
+      do: ({ listenedElement }) => log.push(`-${listenedElement.id}`),
+    });
     page.get("input#name").focus();
     page.get("button#save").focus();
     page.get("input#other").focus();
     listening.dispose();
     page.get("select#city").focus();
     expect(log).toEqual([
-      "page:name",
+      "body:name",
       "form:name",
       "itself:name",
       "-name",
-      "page:other",
-      "page:city",
+      "body:other",
+      "body:city",
     ]);
   });
 
-  it("need a selector on the page when they stay on their element", () => {
+  it("are only the leaving ones on the page itself", () => {
     const page = openPage();
-    for (const method of [
-      "onFocused",
-      "onUnfocused",
-      "onPointerEnter",
-      "onPointerLeave",
-      "onOpenChanged",
-    ]) {
-      expect(() => page[method as "onFocused"]((() => {}) as never, undefined as never)).toThrow(
-        new TypeError(
-          `${method}() of the page takes a selector first: this event stays on its element`,
-        ),
+    const error = new TypeError(
+      'The page itself only has the event "leaving", without where or key: for the others, use on() of an element or of page.body',
+    );
+    const handler = (): void => {};
+    expect(() => page.on({ event: "click" as "leaving", do: handler })).toThrow(error);
+    expect(() => page.on({ event: "leaving", where: "li", do: handler } as never)).toThrow(error);
+    expect(() => page.on({ event: "leaving", key: "S", do: handler } as never)).toThrow(error);
+    expect(() => page.on({ event: "leaving", do: 1 as never })).toThrow(
+      new TypeError("do must be a function, not 1"),
+    );
+  });
+
+  it.each<[string, object]>([
+    ['There is no event "onClick"', { event: "onClick" }],
+    ["There is no event undefined", {}],
+    ["There is no event 1", { event: 1 }],
+    ['There is no event "toString"', { event: "toString" }],
+    ['on() takes event, where, key and do, but no "when"', { event: "click", when: "li" }],
+    ['The event "click" takes no key', { event: "click", key: "S" }],
+    ['The event "sizeChanged" takes no where', { event: "sizeChanged", where: "li" }],
+    ['The kind "body" has no event "openChanged"', { event: "openChanged" }],
+    ['The kind "li" has no event "loaded"', { event: "loaded", where: "img, li" }],
+    [
+      'A key must be one alone, e.g. "S" or "Enter", not "Control+S"',
+      { event: "keyUp", key: "Control+S" },
+    ],
+    ['A key must be one alone, e.g. "S" or "Enter", not "s"', { event: "keyUp", key: "s" }],
+    ['A key must be one alone, e.g. "S" or "Enter", not 1', { event: "keyUp", key: 1 }],
+  ])("refuse what is wrong: %s", (message, listening) => {
+    const page = openPage();
+    expect(() => page.body.on({ do: () => {}, ...listening } as never)).toThrow(
+      new TypeError(message),
+    );
+  });
+
+  it("of the body are only for the body", () => {
+    const save = openPage().get("button#save");
+    for (const event of ["visibilityChanged", "selectionChanged"]) {
+      expect(() => save.on({ event, do: () => {} } as never)).toThrow(
+        new TypeError(`The kind "button" has no event "${event}"`),
       );
     }
   });
 
   it("refuse a wrong selector", () => {
     const page = openPage();
-    expect(() => page.onOpenChanged("li" as "details", () => {})).toThrow(
-      new TypeError('onOpenChanged() only takes a selector of "details"'),
-    );
-    expect(() => page.onClick("lii" as "li", () => {})).toThrow(
+    expect(() =>
+      page.body.on({ event: "openChanged", where: "li" as "details", do: () => {} }),
+    ).toThrow(new TypeError('The kind "li" has no event "openChanged"'));
+    expect(() => page.body.on({ event: "click", where: "lii" as "li", do: () => {} })).toThrow(
       new TypeError('There is no kind of element "lii"'),
     );
-    expect(() => page.onClick("li", undefined as never)).toThrow(TypeError);
+    expect(() => page.body.on({ event: "click", where: "li", do: undefined as never })).toThrow(
+      TypeError,
+    );
   });
 
   it("tell when a details opens or closes, once each time", async () => {
     const page = openPage();
     const more = page.get("details#more");
     const [inside, itself] = [vi.fn(), vi.fn()];
-    page.onOpenChanged("details#more", ({ open: isOpen }) => inside(isOpen));
-    more.onOpenChanged(({ open: isOpen, element }) => itself(isOpen, element.id));
+    page.body.on({
+      event: "openChanged",
+      where: "details#more",
+      do: ({ open: isOpen }) => inside(isOpen),
+    });
+    more.on({
+      event: "openChanged",
+      do: ({ open: isOpen, listenedElement }) => itself(isOpen, listenedElement.id),
+    });
     more.open = true;
     more.open = true;
     await settle();
@@ -130,9 +180,13 @@ describe.each(BOTH_MODES)("the events of a %s page", (_, open) => {
     const box = page.body.content.add("div", { id: "box" }, (div) =>
       div.with([{ kind: "details", attributes: { open: true } }]),
     );
-    page.onOpenChanged("details", onOpenChanged);
+    page.body.on({ event: "openChanged", where: "details", do: onOpenChanged });
     page.body.content.add([
-      { kind: "details", attributes: { id: "new", open: true }, onOpenChanged },
+      {
+        kind: "details",
+        attributes: { id: "new", open: true },
+        on: [{ event: "openChanged", do: onOpenChanged }],
+      },
     ]);
     box.getAll("details")[0].addSiblingAt("next", "details", { open: true });
     await settle();
@@ -149,12 +203,25 @@ describe("the events of what the actor does", () => {
   it("are found by a selector, from the target up", () => {
     const page = openManual();
     const log: string[] = [];
-    page.onClick("button.primary", ({ element, target }) => log.push(`${element.id} ${target.id}`));
-    page.onClick("form", ({ element }) => log.push(element.id));
+    page.body.on({
+      event: "click",
+      where: "button.primary",
+      do: ({ listenedElement, triggeringElement }) =>
+        log.push(`${listenedElement.id} ${triggeringElement.id}`),
+    });
+    page.body.on({
+      event: "click",
+      where: "form",
+      do: ({ listenedElement }) => log.push(listenedElement.id),
+    });
     const form = page.get("form#form");
-    form.onClick("form", () => log.push("never: inside only"));
-    form.onClick("button, b", ({ element }) => log.push(`inside ${element.id}`));
-    page.onClick("details", () => log.push("never"));
+    form.on({ event: "click", where: "form", do: () => log.push("never: inside only") });
+    form.on({
+      event: "click",
+      where: "button, b",
+      do: ({ listenedElement }) => log.push(`inside ${listenedElement.id}`),
+    });
+    page.body.on({ event: "click", where: "details", do: () => log.push("never") });
     page.get("b#icon").actor.click();
     expect(log).toEqual(["inside icon", "save icon", "form"]);
   });
@@ -162,15 +229,28 @@ describe("the events of what the actor does", () => {
   it("give the value, the state or the key", () => {
     const page = openManual();
     const log: unknown[] = [];
-    page.onValueChanging("input", ({ element, value }) => log.push(value, element.value));
-    page.onKeyDown("input#name", "Enter", ({ element, key }) => log.push(element.id, key));
-    page.onKeyDown("select", () => log.push("never"));
-    page.get("form#form").onKeyDown("Enter", ({ element }) => log.push(element.id));
+    page.body.on({
+      event: "valueChanging",
+      where: "input",
+      do: ({ listenedElement, value }) => log.push(value, listenedElement.value),
+    });
+    page.body.on({
+      event: "keyDown",
+      where: "input#name",
+      key: "Enter",
+      do: ({ listenedElement, key }) => log.push(listenedElement.id, key),
+    });
+    page.body.on({ event: "keyDown", where: "select", do: () => log.push("never") });
+    page.get("form#form").on({
+      event: "keyDown",
+      key: "Enter",
+      do: ({ listenedElement }) => log.push(listenedElement.id),
+    });
     page.get("input#name").actor.type("a\n");
     expect(log).toEqual(["a", "a", "form", "name", "Enter"]);
     log.length = 0;
     const age = page.body.content.add("input[type='number']", (input) =>
-      input.onValueChanged(({ value }) => log.push(value)),
+      input.on({ event: "valueChanged", do: ({ value }) => log.push(value) }),
     );
     age.actor.type("12\n");
     expect(log).toEqual([1, 1, 12, 12, 12]);
@@ -178,23 +258,65 @@ describe("the events of what the actor does", () => {
       {
         kind: "checkbox",
         attributes: { id: "c" },
-        onValueChanged: ({ checked }) => log.push(checked),
+        on: [{ event: "valueChanged", do: ({ checked }) => log.push(checked) }],
       },
     ]);
     page.get("checkbox#c").actor.click();
     expect(log.at(-1)).toBe(true);
   });
 
-  it("are declared with a function for each shortcut", () => {
+  it("can only be skipped or stopped when that does something", () => {
+    const page = openManual();
+    const found: Record<string, string> = {};
+    for (const event of [
+      ...(["click", "pointerDown", "pointerMove", "pointerUp", "pointerEnter"] as const),
+      ...(["pointerLeave", "keyDown", "keyUp", "valueChanging", "valueChanged"] as const),
+      ...(["focused", "unfocused"] as const),
+    ]) {
+      const write = (one: object): void => {
+        found[event] = ["skipBrowserAction", "stop"].filter((name) => name in one).join();
+      };
+      page.get("input#name").on({ event, do: write });
+    }
+    const { actor } = page.get("input#name");
+    actor.pointerMove();
+    actor.click();
+    actor.type("a\n");
+    page.get("input#other").actor.click();
+    const both = "skipBrowserAction,stop";
+    expect(found).toEqual({
+      click: both,
+      pointerDown: both,
+      pointerMove: both,
+      pointerUp: both,
+      keyDown: both,
+      keyUp: both,
+      valueChanging: "stop",
+      valueChanged: "stop",
+      pointerEnter: "",
+      pointerLeave: "",
+      focused: "",
+      unfocused: "",
+    });
+  });
+
+  it("are declared with a shortcut for each listener", () => {
     const page = openManual();
     const log: string[] = [];
     page.body.content.add([
       {
         kind: "textarea",
         attributes: { id: "t" },
-        onKeyDown: { "Control+Enter": () => log.push("send"), Escape: ({ key }) => log.push(key) },
+        on: [
+          { event: "keyDown", key: "Control+Enter", do: () => log.push("send") },
+          { event: "keyDown", key: "Escape", do: ({ key }) => log.push(key) },
+        ],
       },
-      { kind: "textarea", attributes: { id: "u" }, onKeyDown: ({ key }) => log.push(`all ${key}`) },
+      {
+        kind: "textarea",
+        attributes: { id: "u" },
+        on: [{ event: "keyDown", do: ({ key }) => log.push(`all ${key}`) }],
+      },
     ]);
     page.get("textarea#t").actor.press("Control+Enter");
     page.get("textarea#t").actor.press("Enter");
@@ -206,18 +328,25 @@ describe("the events of what the actor does", () => {
   it("say what the pointer enters and leaves", () => {
     const page = openManual();
     const log: string[] = [];
-    page.onPointerEnter("form, button, b, input", ({ element, button }) =>
-      log.push(`+${element.id}${button ?? ""}`),
-    );
-    page.onPointerLeave("form, button, b, input", ({ element, buttonNumber }) =>
-      log.push(`-${element.id}${buttonNumber ?? ""}`),
-    );
-    page.get("button#save").onPointerEnter(({ position }) => log.push(`x${position.x}`));
+    page.body.on({
+      event: "pointerEnter",
+      where: "form, button, b, input",
+      do: ({ listenedElement, button }) => log.push(`+${listenedElement.id}${button ?? ""}`),
+    });
+    page.body.on({
+      event: "pointerLeave",
+      where: "form, button, b, input",
+      do: ({ listenedElement, buttonNumber }) =>
+        log.push(`-${listenedElement.id}${buttonNumber ?? ""}`),
+    });
+    page
+      .get("button#save")
+      .on({ event: "pointerEnter", do: ({ position }) => log.push(`x${position.x}`) });
     page.get("b#icon").actor.pointerMove({ position: { x: 5 } });
     page.get("b#icon").actor.pointerMove();
     page.get("button#save").actor.click();
     page.get("input#other").actor.click();
-    page.get("input#other").onPointerLeave(() => log.push("removed: never"));
+    page.get("input#other").on({ event: "pointerLeave", do: () => log.push("removed: never") });
     page.get("input#other").remove();
     page.actor.pointerMove();
     expect(log).toEqual(["+form", "+save", "x5", "+icon", "-icon", "-save", "-form", "+other"]);
@@ -233,7 +362,7 @@ describe("the events of what the actor does", () => {
       () => page.get("summary#second").actor.click(),
       () => page.get("p#p").actor.click(),
       () => {
-        page.get("summary#sum").onClick((event) => event.skipBrowserAction());
+        page.get("summary#sum").on({ event: "click", do: (event) => event.skipBrowserAction() });
         page.get("summary#sum").actor.click();
       },
     ].map((act) => {
@@ -243,7 +372,7 @@ describe("the events of what the actor does", () => {
     expect(states).toEqual([true, false, false, false, false, false]);
     page.get("summary#sum").focus();
     const onUnfocused = vi.fn();
-    page.get("summary#sum").onUnfocused(onUnfocused);
+    page.get("summary#sum").on({ event: "unfocused", do: onUnfocused });
     page.get("summary#sum").unfocus();
     expect(onUnfocused).toHaveBeenCalledOnce();
   });
@@ -252,7 +381,7 @@ describe("the events of what the actor does", () => {
     const page = openManual();
     const name = page.get("input#name");
     const onUnfocused = vi.fn();
-    name.onUnfocused(onUnfocused);
+    name.on({ event: "unfocused", do: onUnfocused });
     name.focus();
     page.body.content.add([name]);
     name.unfocus();

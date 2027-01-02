@@ -30,8 +30,8 @@ describe("a manual page", () => {
   const page = create();
   const last = page.get("li", { id: `item-${BATCH - 1}` });
   let clicks = 0;
-  page.onClick(() => clicks++);
-  page.onKeyDown("Control+S", () => clicks++);
+  page.body.on({ event: "click", do: () => clicks++ });
+  page.body.on({ event: "keyDown", key: "Control+S", do: () => clicks++ });
 
   test("finds the last of 100 elements, 100 times", async ({ bench }) => {
     await bench("finds the last of 100 elements, 100 times", () => {
@@ -41,7 +41,7 @@ describe("a manual page", () => {
 
   test("lists 100 elements with a selector", async ({ bench }) => {
     await bench("lists 100 elements with a selector", () => {
-      page.getAll("body > ul#list li");
+      page.body.getAll("body > ul#list li");
     }).run();
   });
 

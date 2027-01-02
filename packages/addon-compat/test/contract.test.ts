@@ -36,7 +36,7 @@ function runInMemory(scenario: Scenario): unknown {
     .create();
   return scenario(page.compat.document, {
     click: (id) =>
-      void page
+      void page.body
         .getAll("li")
         .find((one) => one.id === id)!
         .actor.click(),

@@ -25,12 +25,12 @@ export const done: Promise<void> = scenario({
     task.dataset.taskId = "1";
     document.getElementById("tasks")?.appendChild(task);
     check(document.querySelectorAll(".task:first-child")[0] === task, "found");
-    check(page.getAll("ul#tasks > li.task")[0].content.text === "Ada", "on the same page");
+    check(page.body.getAll("ul#tasks > li.task")[0].content.text === "Ada", "on the same page");
     check(task.getAttribute("style") === "max-width: 10px;", "a style");
     check(document.querySelector("[data-task-id='1']") === task, "a data attribute");
   },
   "its listeners get the events of the actor": () => {
-    const [task] = page.getAll("li");
+    const [task] = page.body.getAll("li");
     let clicks = 0;
     const listen = (event: Event): void => {
       clicks++;

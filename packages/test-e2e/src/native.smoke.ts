@@ -25,7 +25,7 @@ function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): 
     check(form.getAll("checkbox")[0] === box, "elements of a kind");
     check(page.get("input#smoke-name") === name, "same element, by selector");
     box.classes.add("smoke");
-    check(page.getAll("body > form checkbox.smoke")[0] === box, "elements of a selector");
+    check(page.body.getAll("body > form checkbox.smoke")[0] === box, "elements of a selector");
     box.title = "a, b";
     const both = form.getAll('checkbox[title="a, b"], input');
     check(both.length === 2 && both[0] === name && both[1] === box, "elements of two selectors");
@@ -40,22 +40,33 @@ function checkPage({ document, PointerEvent, KeyboardEvent }: IBrowserGlobals): 
     check(form.getAll("checkbox", filter)[0] === box, "elements of a filter");
     const rest = form.getAll('input:not(.smoke), checkbox[title^="b"]');
     check(rest.length === 1 && rest[0] === name, "elements without a class");
-    checkThrows(() => page.getAll("form + li" as "li"), TypeError, "wrong selector");
+    checkThrows(() => page.body.getAll("form + li" as "li"), TypeError, "wrong selector");
     checkThrows(() => page.get("li", { id: "smoke-none" }), Error, "missing element");
     checkThrows(() => page.get("li", { id: "smoke-name" }), Error, "wrong kind");
 
     const log: string[] = [];
-    name.onFocused(() => log.push("focus"));
-    name.onUnfocused(() => log.push("blur"));
+    name.on({ event: "focused", do: () => log.push("focus") });
+    name.on({ event: "unfocused", do: () => log.push("blur") });
     name.focus();
     name.unfocus();
     const init = { bubbles: true, cancelable: true };
-    box.onClick(({ target }) => log.push(target === box ? "click" : "wrong target"));
-    page.onValueChanged("checkbox", ({ checked }) => log.push(checked ? "checked" : "unchecked"));
+    box.on({
+      event: "click",
+      do: ({ triggeringElement }) => log.push(triggeringElement === box ? "click" : "wrong target"),
+    });
+    page.body.on({
+      event: "valueChanged",
+      where: "checkbox",
+      do: ({ checked }) => log.push(checked ? "checked" : "unchecked"),
+    });
     document?.getElementById("smoke-done").dispatchEvent(new PointerEvent("click", init));
-    const listener = page.onKeyDown("Control+S", (event) => {
-      log.push(event.key);
-      event.skipBrowserAction();
+    const listener = page.body.on({
+      event: "keyDown",
+      key: "Control+S",
+      do: (event) => {
+        log.push(event.key);
+        event.skipBrowserAction();
+      },
     });
     const press = (): boolean | undefined =>
       document
@@ -81,7 +92,7 @@ async function checkSwap({ document }: IBrowserGlobals): Promise<void> {
       next.content.add("input", { id: "smoke-search" });
     });
     check(page.get("ul#smoke-tasks") === tasks, "the old version, until the swap");
-    check(page.getAll("input#smoke-search").length === 1, "only one element with an id");
+    check(page.body.getAll("input#smoke-search").length === 1, "only one element with an id");
     shown = prepared.swap();
     check(page.get("ul#smoke-tasks") === shown && shown !== tasks, "the new version");
     const isFocused = (): boolean =>
@@ -97,6 +108,38 @@ async function checkSwap({ document }: IBrowserGlobals): Promise<void> {
   }
 }
 
+async function checkSizes(): Promise<void> {
+  const page = createWebPageProvider().asNative().create();
+  const log: string[] = [];
+  const box = page.body.content.add("div", { style: "width: 20px; height: 10px" });
+  const image = page.create("img", (img) =>
+    img.on({ event: "loadFailed", do: ({ listenedElement }) => log.push(listenedElement.kind) }),
+  );
+  const listeners = [
+    box.on({ event: "sizeChanged", do: ({ size }) => log.push(`${size.width}x${size.height}`) }),
+    page.body.on({ event: "sizeChanged", do: () => log.push("window") }),
+    page.body.on({ event: "visibilityChanged", do: () => log.push("visibility") }),
+    page.on({ event: "leaving", do: ({ askToConfirm }) => askToConfirm() }),
+  ];
+  const until = async (wanted: string): Promise<void> => {
+    for (let tries = 0; tries < 100 && !log.includes(wanted); tries++) {
+      await new Promise<void>((resolve) => void browser.setTimeout(resolve, 10));
+    }
+  };
+  try {
+    image.src = "data:image/png,none";
+    await until("img");
+    // The size that it already has isn't told.
+    await new Promise<void>((resolve) => void browser.setTimeout(resolve, 50));
+    box.style.set({ width: "30px" });
+    await until("30x10");
+    check(log.join() === "img,30x10", `sizes and loads: got ${log.join()}`);
+  } finally {
+    for (const listener of listeners) listener.dispose();
+    box.remove();
+  }
+}
+
 export const done: Promise<void> = scenario({
   "the page of the browser is used, where there is one": () => {
     if (browser.document === undefined) {
@@ -107,5 +150,8 @@ export const done: Promise<void> = scenario({
   },
   "a new version replaces a section of that page": async () => {
     if (browser.document !== undefined) await checkSwap(browser);
+  },
+  "that page tells sizes and what fails to load": async () => {
+    if (browser.document !== undefined) await checkSizes();
   },
 });

@@ -32,13 +32,19 @@ describe.each(BOTH_MODES)("the content of an element of a %s page", (_, open) =>
     const onFocused = vi.fn();
     const page = open([
       "Hello ",
-      { kind: "p", content: ["you", { kind: "input", attributes: { id: "name" }, onFocused }] },
+      {
+        kind: "p",
+        content: [
+          "you",
+          { kind: "input", attributes: { id: "name" }, on: [{ event: "focused", do: onFocused }] },
+        ],
+      },
       undefined,
     ]);
     expect(page.body.content.text).toBe("Hello you");
     page.get("input#name").focus();
     expect(onFocused).toHaveBeenCalledOnce();
-    expect(onFocused.mock.calls[0][0].element).toBe(page.get("input#name"));
+    expect(onFocused.mock.calls[0][0].listenedElement).toBe(page.get("input#name"));
   });
 
   describe("one new element", () => {
@@ -53,7 +59,7 @@ describe.each(BOTH_MODES)("the content of an element of a %s page", (_, open) =>
           .withAttribute("class", "task")
           .with("label", (label) => label.with("checkbox", { checked: true }).withText("Bread"))
           .with([{ kind: "b", content: ["x"] }, undefined, "y"])
-          .onClick(onClick),
+          .on({ event: "click", do: onClick }),
       );
       expect(added).toBe(page.get("li#c"));
       expect(show(items)).toBe("a b c");
@@ -116,13 +122,18 @@ describe.each(BOTH_MODES)("the content of an element of a %s page", (_, open) =>
       const items = page.get("ul#items");
       const onClick = vi.fn();
       const nothing: unknown = items.content.add([
-        { kind: "li", attributes: { id: "c" }, content: ["x", { kind: "button", onClick }] },
+        {
+          kind: "li",
+          attributes: { id: "c" },
+          content: ["x", { kind: "button", on: [{ event: "click", do: onClick }] }],
+        },
         undefined,
         "end",
-        { kind: "li", onClick: undefined, onKeyDown: { Enter: undefined } },
+        { kind: "li", on: undefined },
+        { kind: "li", on: [undefined] },
       ]);
       expect(nothing).toBeUndefined();
-      expect(show(items)).toBe("a b c li");
+      expect(show(items)).toBe("a b c li li");
       expect(items.content.text).toBe("Allandxend");
       expect(show(page.get("li#c"))).toBe("button");
     });
@@ -161,11 +172,18 @@ describe.each(BOTH_MODES)("the content of an element of a %s page", (_, open) =>
         { kind: "li", attributes: null },
       ],
       ['The kind "input" has no content', { kind: "input", content: ["x"] }],
-      ["onClick must be a function, not 1", { kind: "li", onClick: 1 }],
-      ["onKeyDown must be an object, not 1", { kind: "li", onKeyDown: 1 }],
-      ["The handler must be a function, not 1", { kind: "li", onKeyDown: { Enter: 1 } }],
+      ["do must be a function, not 1", { kind: "li", on: [{ event: "click", do: 1 }] }],
       [
-        'A declared element has a kind, attributes, content and on... functions, but no "onclick"',
+        'The entry on must be a list, e.g. [{ event: "click", do: open }], not 1',
+        { kind: "li", on: 1 },
+      ],
+      ["What to listen to must be an object, not 1", { kind: "li", on: [1] }],
+      [
+        'The kind "li" has no event "openChanged"',
+        { kind: "li", on: [{ event: "openChanged", do: () => {} }] },
+      ],
+      [
+        'A declared element has a kind, attributes, content and on, but no "onclick"',
         { kind: "li", onclick: () => {} },
       ],
       ["A page has only one body", { kind: "body" }],
@@ -323,7 +341,7 @@ describe.each(BOTH_MODES)("the content of an element of a %s page", (_, open) =>
     ]);
     const name = page.get("input#name");
     const onKeyDown = vi.fn();
-    name.onUnfocused(onKeyDown);
+    name.on({ event: "unfocused", do: onKeyDown });
     name.focus();
     page.body.content.add("p");
     name.unfocus();
@@ -336,14 +354,17 @@ describe.each(BOTH_MODES)("the content of an element of a %s page", (_, open) =>
       const log: unknown[] = [];
       const box = page.body.content.add("details", { id: "box" }, (details) =>
         details
-          .onOpenChanged(({ element, open: isOpen }) => log.push([element.id, isOpen]))
-          .onFocused(() => log.push("no")),
+          .on({
+            event: "openChanged",
+            do: ({ listenedElement, open: isOpen }) => log.push([listenedElement.id, isOpen]),
+          })
+          .on({ event: "focused", do: () => log.push("no") }),
       );
       page.body.content.add([
         {
           kind: "input",
           attributes: { id: "name" },
-          onFocused: ({ element }) => log.push(element.id),
+          on: [{ event: "focused", do: ({ listenedElement }) => log.push(listenedElement.id) }],
         },
       ]);
       page.get("input#name").focus();
@@ -353,12 +374,12 @@ describe.each(BOTH_MODES)("the content of an element of a %s page", (_, open) =>
 
     it("are checked when they are created", () => {
       const page = open();
-      expect(() => page.create("li", (li) => li.onClick(undefined as never))).toThrow(
-        new TypeError("The handler must be a function, not undefined"),
-      );
-      expect(() => page.create({ kind: "li", onKeyDown: { S1: () => {} } as never })).toThrow(
-        /^A shortcut must be a key/,
-      );
+      expect(() =>
+        page.create("li", (li) => li.on({ event: "click", do: undefined as never })),
+      ).toThrow(new TypeError("do must be a function, not undefined"));
+      expect(() =>
+        page.create({ kind: "li", on: [{ event: "keyDown", key: "S1" as "S", do: () => {} }] }),
+      ).toThrow(/^A shortcut must be a key/);
     });
   });
 });

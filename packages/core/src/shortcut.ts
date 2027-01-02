@@ -15,6 +15,13 @@ export interface IShortcutKeys extends IModifierKeys {
   readonly key: string;
 }
 
+export const NO_MODIFIER: IModifierKeys = Object.freeze({
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  metaKey: false,
+});
+
 const LETTER_OR_DIGIT = /^[A-Z\d]$/;
 const SHORTCUT =
   /^(Control\+|Meta\+|ControlOrMeta\+)?(Alt\+)?(Shift\+)?([A-Z\d]|F[1-9]|F1[0-2]|Enter|Escape|Tab|Space|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/;
@@ -39,6 +46,17 @@ export function readShortcut(shortcut: unknown, isMac: boolean): IShortcutKeys {
     altKey: alt !== undefined,
     shiftKey: shift !== undefined,
   });
+}
+
+/**
+ * Reads a key on its own.
+ * @throws {TypeError} If it is not one.
+ */
+export function readKey(key: unknown): IShortcutKeys {
+  if (typeof key !== "string" || key.includes("+") || !SHORTCUT.test(key)) {
+    throw new TypeError(`A key must be one alone, e.g. "S" or "Enter", not ${describe(key)}`);
+  }
+  return { ...NO_MODIFIER, key };
 }
 
 /** What `event.key` is for the key of a shortcut. */
@@ -73,13 +91,16 @@ function isKey(key: string, event: IDomEvent, isMac: boolean): boolean {
 
 const MODIFIER_KEYS = ["ctrlKey", "metaKey", "altKey", "shiftKey"] as const;
 
+/** Whether `event` is for the key of `shortcut`, whatever else is held. */
+export const matchesKey = (shortcut: IShortcutKeys, event: IDomEvent, isMac: boolean): boolean =>
+  // An input method is composing a character: its Enter is not one for the page.
+  !event.isComposing && isKey(shortcut.key, event, isMac);
+
 /** Whether `event` is exactly the keys of `shortcut`. */
 export const matchesShortcut = (
   shortcut: IShortcutKeys,
   event: IDomEvent,
   isMac: boolean,
 ): boolean =>
-  // An input method is composing a character: its Enter is not one for the page.
-  !event.isComposing &&
   MODIFIER_KEYS.every((modifier) => event[modifier] === shortcut[modifier]) &&
-  isKey(shortcut.key, event, isMac);
+  matchesKey(shortcut, event, isMac);

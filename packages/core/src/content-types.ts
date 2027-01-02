@@ -1,14 +1,5 @@
 import type { IAriaAttributes } from "./aria-types.ts";
-import type {
-  IElementEventReceiver,
-  IKeyEvent,
-  IOpenEvent,
-  IOpenEventReceiver,
-  IPageEvent,
-  IPointerEvent,
-  IValueEvent,
-} from "./event-types.ts";
-import type { Shortcut } from "./shortcut-types.ts";
+import type { EventNameOf, IElementEventReceiver, OwnListening } from "./event-types.ts";
 import type {
   CreatableElementKind,
   ElementMap,
@@ -157,34 +148,14 @@ type NameWithoutValue<TAttributes> =
 
 // ------------------------------------------------------------------ declarations
 
-type Handler<TEvent> = ((event: TEvent) => void) | undefined;
-
-/** What a new element listens to. Its listeners last as long as it does. */
-interface IDeclaredHandlers<TElement> {
-  readonly onClick?: Handler<IPointerEvent<TElement>>;
-  readonly onPointerDown?: Handler<IPointerEvent<TElement>>;
-  readonly onPointerMove?: Handler<IPointerEvent<TElement>>;
-  readonly onPointerUp?: Handler<IPointerEvent<TElement>>;
-  readonly onPointerEnter?: Handler<IPointerEvent<TElement>>;
-  readonly onPointerLeave?: Handler<IPointerEvent<TElement>>;
-  /** What to call for each key, or for each shortcut, e.g. `{ "ControlOrMeta+S": save }`. */
-  readonly onKeyDown?:
-    | Handler<IKeyEvent<TElement>>
-    | { readonly [S in Shortcut]?: Handler<IKeyEvent<TElement>> };
-  readonly onKeyUp?: Handler<IKeyEvent<TElement>>;
-  readonly onValueChanging?: Handler<IValueEvent<TElement>>;
-  readonly onValueChanged?: Handler<IValueEvent<TElement>>;
-  readonly onFocused?: Handler<IPageEvent<TElement>>;
-  readonly onUnfocused?: Handler<IPageEvent<TElement>>;
-}
-
-interface IDeclaredOpenHandler<TElement> {
-  readonly onOpenChanged?: Handler<IOpenEvent<TElement>>;
-}
-
 interface IDeclaredElement<K extends NewElementKind> {
   readonly kind: K;
   readonly attributes?: ElementAttributes<K> | undefined;
+  /**
+   * What it listens to, as `on()` takes it but without `where`. `undefined` is left out. These
+   * listeners last as long as the element.
+   */
+  readonly on?: readonly (OwnListening<EventNameOf<K>, NewElement<K>> | undefined)[] | undefined;
 }
 
 interface IDeclaredContent {
@@ -196,13 +167,11 @@ interface INoContent {
 }
 
 type DeclarationOf<K extends NewElementKind> = IDeclaredElement<K> &
-  IDeclaredHandlers<NewElement<K>> &
-  (K extends "details" ? IDeclaredOpenHandler<NewElement<K>> : unknown) &
   (K extends VoidElementKind ? INoContent : IDeclaredContent);
 
 /**
  * A new element, as an object, e.g.
- * `{ kind: "li", attributes: { class: "task" }, content: ["Buy bread"], onClick: open }`.
+ * `{ kind: "li", attributes: { class: "task" }, content: ["Buy bread"], on: [{ event: "click", do: open }] }`.
  */
 export type ElementDeclaration<K extends NewElementKind = NewElementKind> = {
   readonly [C in K]: DeclarationOf<C>;
@@ -248,18 +217,7 @@ interface IAttributesBuilder<TAttributes> {
 interface INewElementBuilder<K extends NewElementKind>
   extends
     IAttributesBuilder<ElementAttributes<K>>,
-    IElementEventReceiver<NewElement<K>, SelectableElements, ElementBuilder<K>> {}
-
-interface INewDetailsBuilder
-  extends
-    INewElementBuilder<"details">,
-    IOpenEventReceiver<NewElement<"details">, SelectableElements, ElementBuilder<"details">> {
-  onOpenChanged: IOpenEventReceiver<
-    NewElement<"details">,
-    SelectableElements,
-    ElementBuilder<"details">
-  >["onOpenChanged"];
-}
+    IElementEventReceiver<K, NewElement<K>, SelectableElements, ElementBuilder<K>> {}
 
 /** Adds to a new element, or to the body at first, what it contains, in order. */
 export interface IContentBuilder {
@@ -281,9 +239,7 @@ export interface IContentBuilder {
 }
 
 /** Makes a new element of this kind: its attributes, its content and its listeners. */
-export type ElementBuilder<K extends NewElementKind = NewElementKind> = (K extends "details"
-  ? INewDetailsBuilder
-  : INewElementBuilder<K>) &
+export type ElementBuilder<K extends NewElementKind = NewElementKind> = INewElementBuilder<K> &
   (K extends VoidElementKind ? unknown : IContentBuilder);
 
 // ------------------------------------------------------------------ the content of an element

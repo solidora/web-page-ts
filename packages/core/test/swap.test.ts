@@ -88,13 +88,13 @@ describe.each([
       filled = next;
     });
     expect(page.get("section#tasks")).toBe(old);
-    expect(page.getAll("section")).toEqual([old]);
+    expect(page.body.getAll("section")).toEqual([old]);
     const shown = prepared.swap();
     expect(shown).toBe(filled);
     expect(page.get("section#tasks")).toBe(shown);
-    expect(page.getAll("section")).toEqual([shown]);
+    expect(page.body.getAll("section")).toEqual([shown]);
     expect(page.body.getAll("body > section#tasks.panel")).toEqual([shown]);
-    expect(page.getAll("p")).toEqual([]);
+    expect(page.body.getAll("p")).toEqual([]);
   });
 
   it("can wait for what it needs", async () => {
@@ -107,7 +107,7 @@ describe.each([
 
   it("only finds the elements of a new version in itself, until it is shown", async () => {
     const page = open();
-    const [oldAdd] = page.getAll("button#add");
+    const [oldAdd] = page.body.getAll("button#add");
     let next = page.get("section#tasks");
     const prepared = await next.prepareSwap((version) => {
       fillWith(page)(version);
@@ -115,13 +115,13 @@ describe.each([
     });
     const [add] = next.getAll("button#add");
     expect(page.get("button#add")).toBe(oldAdd);
-    expect(page.getAll("button")).toEqual([oldAdd]);
+    expect(page.body.getAll("button")).toEqual([oldAdd]);
     expect(page.body.getAll('button[id="add"], button.x')).toEqual([oldAdd]);
     expect(add).not.toBe(oldAdd);
     expect([add.id, attributeOf(add, "id"), attributeOf(add, "ID")]).toEqual(["add", "add", "add"]);
     prepared.swap();
     expect(page.get("button#add")).toBe(add);
-    expect(page.getAll("button")).toEqual([add]);
+    expect(page.body.getAll("button")).toEqual([add]);
   });
 
   it("can still change the new version before it is shown", async () => {
@@ -158,8 +158,8 @@ describe.each([
     prepared.swap();
     expect(page.get("p#added")).toBe(added);
     expect(page.get("button#other")).toBe(add);
-    expect(page.getAll("input[id]")).toEqual([]);
-    expect(page.getAll('input[name="n"]')).toEqual([name]);
+    expect(page.body.getAll("input[id]")).toEqual([]);
+    expect(page.body.getAll('input[name="n"]')).toEqual([name]);
   });
 
   it("is done once", async () => {
@@ -169,7 +169,7 @@ describe.each([
     const error = new Error("This swap was already done, or disposed of");
     expect(() => prepared.swap()).toThrow(error);
     prepared.dispose();
-    expect(page.getAll("section")).toEqual([shown]);
+    expect(page.body.getAll("section")).toEqual([shown]);
   });
 
   it.each(["dispose", Symbol.dispose] as const)("can be forgotten with %s", async (method) => {
@@ -183,7 +183,7 @@ describe.each([
     prepared[method]();
     prepared.dispose();
     expect(() => prepared.swap()).toThrow("already done, or disposed of");
-    expect(page.getAll("section")).toEqual([old]);
+    expect(page.body.getAll("section")).toEqual([old]);
     expect([next.id, next.getAll("button#add").length]).toEqual(["tasks", 1]);
     old.remove();
     page.body.content.add([next]);
@@ -197,7 +197,7 @@ describe.each([
       const prepared = await page.get("section#tasks").prepareSwap((next) => {
         next.content.text = text;
       });
-      texts.push(prepared.swap().content.text, String(page.getAll("section").length));
+      texts.push(prepared.swap().content.text, String(page.body.getAll("section").length));
     }
     expect(texts).toEqual(["1", "1", "2", "1", "3", "1"]);
   });
@@ -218,7 +218,7 @@ describe.each([
     const third = await shown.prepareSwap(() => {});
     shown.remove();
     expect(() => third.swap()).toThrow(gone);
-    expect(page.getAll("section")).toEqual([]);
+    expect(page.body.getAll("section")).toEqual([]);
   });
 
   it("still works after the old version moved", async () => {
@@ -226,10 +226,10 @@ describe.each([
     const old = page.get("section#tasks");
     const prepared = await old.prepareSwap(fillWith(page));
     page.get("footer#end").content.add([old]);
-    expect(page.getAll("section")).toEqual([old]);
+    expect(page.body.getAll("section")).toEqual([old]);
     const shown = prepared.swap();
-    expect(page.getAll("footer > section")).toEqual([shown]);
-    expect(page.getAll("section")).toEqual([shown]);
+    expect(page.body.getAll("footer > section")).toEqual([shown]);
+    expect(page.body.getAll("section")).toEqual([shown]);
     expect(page.get("button#add")).toBe(shown.getAll("button")[0]);
   });
 
@@ -244,7 +244,7 @@ describe.each([
     );
     const error = new Error("no network");
     await expect(old.prepareSwap(() => Promise.reject(error))).rejects.toBe(error);
-    expect(page.getAll("section")).toEqual([old]);
+    expect(page.body.getAll("section")).toEqual([old]);
   });
 });
 
@@ -360,7 +360,7 @@ describe("the actor of a manual page, across a swap", () => {
     const page = openManual();
     const prepared = await page.get("section#tasks").prepareSwap(fillWith(page));
     const log = logOf(page);
-    page.get("button#add").onClick(() => prepared.swap());
+    page.get("button#add").on({ event: "click", do: () => prepared.swap() });
     page.get("button#add").actor.click();
     page.get("button#add").actor.click();
     expect(log).toEqual([

@@ -69,7 +69,7 @@ it("adds a task", () => {
   page.get("input#name").actor.type("Call Ada");
   page.get("button#add").actor.click();
 
-  expect(page.getAll("ul#tasks > li")[0].content.text).toBe("Call Ada");
+  expect(page.body.getAll("ul#tasks > li")[0].content.text).toBe("Call Ada");
 });
 ```
 

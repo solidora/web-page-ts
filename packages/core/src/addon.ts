@@ -15,7 +15,7 @@ export interface IAddonHost {
   readonly document: IDomDocument;
   /**
    * Whether `dom` is in a version that `prepareSwap()` made and that isn't shown yet, or that was just
-   * replaced: `page.getAll()` leaves it out, and so should an addon.
+   * replaced: `getAll()` leaves it out, and so should an addon.
    */
   readonly isWaiting: (dom: IDomElement) => boolean;
 }

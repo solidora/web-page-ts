@@ -96,9 +96,12 @@ describe("the document of a manual page", () => {
     const page = openPage();
     const log: unknown[] = [];
     const save = page.compat.document.getElementById("save")!;
-    page.get("button#save").onPointerDown(({ skipBrowserAction }) => {
-      log.push("main");
-      skipBrowserAction();
+    page.get("button#save").on({
+      event: "pointerDown",
+      do: ({ skipBrowserAction }) => {
+        log.push("main");
+        skipBrowserAction();
+      },
     });
     save.addEventListener("pointerdown", (event) => {
       log.push([event.clientX, event.button, event.shiftKey, event.defaultPrevented]);

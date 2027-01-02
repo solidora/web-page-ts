@@ -1,5 +1,5 @@
 import type { IAddonHost } from "./addon.ts";
-import type { IModifiers, IPosition, PointerButton } from "./event-types.ts";
+import type { IKindsOfEvents, IModifiers, IPosition, ISize, PointerButton } from "./event-types.ts";
 import type { Shortcut } from "./shortcut-types.ts";
 import type {
   ElementKind,
@@ -60,10 +60,30 @@ export interface IPageActor {
    * elements.
    */
   readonly pointerUp: (options?: PointerButtonOptions) => IActionResult;
+  /** Takes the pointer off the page. Its next move comes back on the body. */
+  readonly pointerLeave: (options?: IPointerOptions) => void;
+  /**
+   * Gives another size to the part of the browser that shows the page: 1024 by 768 pixels at first.
+   * The same size again does nothing.
+   * @throws {TypeError} If a side isn't a number of pixels.
+   */
+  readonly resize: (size: ISize) => void;
+  /** Hides the page, e.g. by choosing another tab. */
+  readonly hide: () => void;
+  /** Shows the page again. */
+  readonly show: () => void;
+  /** Asks to leave the page, which stays there for the test. */
+  readonly leave: () => ILeavingResult;
+}
+
+/** What came out of the actor who leaves the page. */
+export interface ILeavingResult {
+  /** Whether the code called `askToConfirm()`: a browser would then ask. */
+  readonly isConfirmationAsked: boolean;
 }
 
 /** What the actor does on one element. Each method throws an `Error` if it isn't on the page. */
-export interface IElementActor extends IPageActor {
+export interface IElementActor extends Pick<IPageActor, "pointerMove" | "pointerUp"> {
   /**
    * Gives the focus to the element, then presses and releases the keys. This only sends events, and
    * writes nothing in a field: see `type`.
@@ -79,6 +99,31 @@ export interface IElementActor extends IPageActor {
   readonly click: (options?: IPointerOptions) => IActionResult;
   /** Presses a button of the pointer, which gives the focus. */
   readonly pointerDown: (options?: PointerButtonOptions) => IActionResult;
+  /**
+   * Selects a text of the element, or of the value of a field: all of it by default. Typing, or
+   * pressing the pointer, then selects nothing, but on a button, a link, a checkbox, a radio button
+   * or a "select", which keep what is selected.
+   * @throws {Error} If the element hasn't this text.
+   */
+  readonly selectText: (text?: string) => void;
+  /**
+   * Gives another size to the element, for which a browser would have many reasons: there is no
+   * layout here. The same size again does nothing.
+   * @throws {TypeError} If a side isn't a number of pixels.
+   */
+  readonly resize: (size: ISize) => void;
+}
+
+/** What happens to an element that loads something, as nothing is loaded in memory. */
+export interface ILoadingActor extends IElementActor {
+  /** What the element shows has come. */
+  readonly load: () => void;
+}
+
+/** What happens to an element whose browser says when it can't load something. */
+export interface IFailingActor extends IElementActor {
+  /** What the element shows is missing. */
+  readonly failToLoad: () => void;
 }
 
 /** What the actor does on a field. */
@@ -108,7 +153,8 @@ export type ElementActor<K extends ElementKind | TypedInput = ElementKind> = K e
   ? ITextFieldActor
   : K extends "select"
     ? ISelectActor
-    : IElementActor;
+    : (K extends IKindsOfEvents["loaded"] ? ILoadingActor : IElementActor) &
+        (K extends IKindsOfEvents["loadFailed"] ? IFailingActor : IElementActor);
 
 /** An element of a manual page: the same as in production, and what the actor does on it. */
 export type ManualElement<
@@ -116,7 +162,7 @@ export type ManualElement<
   TElement = SelectableElements[K],
 > = {
   readonly actor: ElementActor<K>;
-} & IElementOnPage<ManualElement<K, TElement>, ManualElements> &
+} & IElementOnPage<ManualElement<K, TElement>, ManualElements, K> &
   // Last: the methods above are the ones to use.
   TElement;
 

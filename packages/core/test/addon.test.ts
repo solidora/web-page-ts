@@ -15,7 +15,7 @@ import { closeWindow, openWindow } from "./jsdom.ts";
 /** Counts the elements of a page, in any mode. */
 const counting = (name = "counting"): IAddon<{ readonly counter: { count(): number } }> => ({
   name,
-  attach: ({ page }) => ({ counter: { count: () => page.getAll("p").length } }),
+  attach: ({ page }) => ({ counter: { count: () => page.body.getAll("p").length } }),
 });
 
 const nativeOnly: IAddon<{ readonly native: unknown }, INativeAddonHost> = {
@@ -56,6 +56,24 @@ describe("an addon", () => {
     expect(page.native).toEqual(["native", document]);
   });
 
+  it("finds the body in the document in memory", () => {
+    const names: (readonly string[])[] = [];
+    createDeterministic()
+      .use({
+        name: "names",
+        attach: ({ document }) => {
+          for (const name of ["*", "body", "p"]) {
+            const found = Array.from(document.getElementsByTagName(name));
+            names.push(found.map(({ localName }) => localName));
+          }
+          return {};
+        },
+      })
+      .asManual((manual) => manual.withInitialBody([{ kind: "p" }]))
+      .create();
+    expect(names).toEqual([["body", "p"], ["body"], ["p"]]);
+  });
+
   it("gets the document in memory and the actor in manual mode", () => {
     const attach = vi.fn<(host: IManualAddonHost) => object>(() => ({}));
     const page = createDeterministic()
@@ -64,7 +82,7 @@ describe("an addon", () => {
       .asManual((manual) => manual.withInitialBody([{ kind: "p", attributes: { id: "one" } }]))
       .create();
     const pressed = vi.fn();
-    page.onKeyDown("Enter", pressed);
+    page.body.on({ event: "keyDown", key: "Enter", do: pressed });
     page.press();
     expect(pressed).toHaveBeenCalledOnce();
     const [host] = attach.mock.calls[0];
@@ -149,7 +167,7 @@ describe("use()", () => {
     );
   });
 
-  it.each(["get", "actor", "onClick", "body"])("doesn't let an addon replace %s", (member) => {
+  it.each(["get", "actor", "on", "body"])("doesn't let an addon replace %s", (member) => {
     const builder = createDeterministic()
       .use({ name: "clash", attach: () => ({ [member]: 1 }) })
       .asManual();

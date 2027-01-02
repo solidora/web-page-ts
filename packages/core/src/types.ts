@@ -10,11 +10,7 @@ import type {
   NewElementKind,
   SiblingPlace,
 } from "./content-types.ts";
-import type {
-  IElementEventReceiver,
-  IOpenEventReceiver,
-  IPageEventReceiver,
-} from "./event-types.ts";
+import type { IElementEventReceiver, ILeavingReceiver } from "./event-types.ts";
 import type { IClasses, ICustomAttributes, IStyle } from "./facet-types.ts";
 import type { InputLimit, InputType, InputValue } from "./input-types.ts";
 import type { PlainElementKind } from "./kinds.ts";
@@ -75,7 +71,8 @@ export type InsideLevel = "children" | "descendants";
 export interface IElementOnPage<
   TSelf,
   TElements extends ElementMap = SelectableElements,
-> extends IElementEventReceiver<TSelf, TElements> {
+  TKind = ElementKind,
+> extends IElementEventReceiver<TKind, TSelf, TElements> {
   /** What it contains: to add, replace or remove. */
   readonly content: IContent<TElements>;
   /**
@@ -140,7 +137,7 @@ export interface IElementOnPage<
 export interface IElement<
   TKind extends ElementKind = ElementKind,
   TSelf = WebPageElements[TKind],
-> extends IElementOnPage<TSelf> {
+> extends IElementOnPage<TSelf, SelectableElements, TKind> {
   /** What it is, which TypeScript can use: `if (element.kind === "checkbox") element.checked`. */
   readonly kind: TKind;
   readonly classes: IClasses;
@@ -328,10 +325,7 @@ export interface IOpenableElement<
 }
 
 /** What opens and closes when the user clicks on its "summary". */
-export interface IDetailsElement
-  extends IOpenableElement<"details">, IOpenEventReceiver<IDetailsElement> {
-  onOpenChanged: IOpenEventReceiver<IDetailsElement>["onOpenChanged"];
-}
+export interface IDetailsElement extends IOpenableElement<"details"> {}
 
 /** A sound or a video. */
 export interface IMediaElement<
@@ -900,18 +894,6 @@ export interface IElementSource<TElements extends ElementMap = SelectableElement
     selector: ElementIdSelector<S>,
   ): TElements[FoundKey<SelectedKind<S>> & keyof TElements];
   /**
-   * Every element of this kind, in page order, or an empty list. The list doesn't change
-   * afterwards. `filter` keeps only those that have some classes and attributes.
-   * @throws {TypeError} If `kind` is unknown, or `filter` has a wrong class or attribute.
-   */
-  getAll<K extends ElementKind>(kind: K, filter?: IElementFilter): readonly TElements[K][];
-  /**
-   * Every element that a CSS selector finds, in page order, or an empty list, e.g.
-   * `getAll("ul#tasks > li.done")` or `getAll("input[required], textarea")`.
-   * @throws {TypeError} If `selector` is not one that `ElementSelector` accepts.
-   */
-  getAll<S extends string>(selector: ElementSelector<S>): readonly TElements[SelectedKind<S>][];
-  /**
    * A new element, which is not on the page until it is added, e.g.
    * `create("li", { class: "task" }, (task) => task.withText("Buy bread"))`. Both the attributes and
    * the function are optional.
@@ -934,9 +916,10 @@ export interface IElementSource<TElements extends ElementMap = SelectableElement
 
 /** A web page: what to inject in the code that uses one. */
 export interface IWebPageProvider<TElements extends ElementMap = SelectableElements>
-  extends IElementSource<TElements>, IPageEventReceiver<undefined, TElements> {
+  extends IElementSource<TElements>, ILeavingReceiver {
   /**
-   * Where to add what has no other parent.
+   * Everything that the page displays: where to add what has no other parent, to search, and to
+   * listen to what happens anywhere on the page, even next to the elements.
    * @throws {Error} If the browser hasn't read the body yet: load the code as a module.
    */
   readonly body: TElements["body"];

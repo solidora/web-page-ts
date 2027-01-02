@@ -3,6 +3,7 @@ import type { InitialBody } from "./content-types.ts";
 import { createMemoryStage, MemoryDocument } from "./memory-document.ts";
 import { originOf } from "./element.ts";
 import { MemoryActor } from "./memory-actor.ts";
+import { MemoryView } from "./memory-view.ts";
 import { type NewContent, readInitialBody } from "./new-elements.ts";
 import { createPage } from "./page.ts";
 import type { ElementActor, IManualAddonHost, IManualWebPageProvider } from "./actor-types.ts";
@@ -84,8 +85,9 @@ function createManualPage(
   addons: ManualAddons,
 ): IManualWebPageProvider {
   const document = new MemoryDocument();
+  const view = new MemoryView(document);
   const isMac = keyboard === "mac";
-  const actor = new MemoryActor(document, isMac);
+  const actor = new MemoryActor(document, view, isMac);
   const actors = new WeakMap<object, ElementActor>();
   // One for all the elements, whose actor is made when it is needed: a test acts on few of them.
   const ofElement: PropertyDescriptor = {
@@ -98,6 +100,7 @@ function createManualPage(
   const created = createPage(document, {
     isMac,
     stage: createMemoryStage(document),
+    view,
     initialBody,
     complete: (element) => Object.defineProperty(element, "actor", ofElement),
   });

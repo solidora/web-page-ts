@@ -1,24 +1,13 @@
 import { readNewAttribute } from "./attributes.ts";
 import type { DomContent, IDomDocument, IDomElement, IDomValueElement } from "./dom.ts";
 import { originOf } from "./element.ts";
-import {
-  defineListening,
-  isListeningMethod,
-  type ListeningMethod,
-  noteOpen,
-  readListening,
-} from "./events.ts";
+import { noteOpen } from "./events.ts";
+import { readListening } from "./listening.ts";
 import { tagNameOf } from "./kinds.ts";
 import { isCustomName } from "./named-values.ts";
 import { type KindAndType, readNewKind } from "./selector.ts";
 import type { ElementKind } from "./types.ts";
 import { assertFunction, assertObject, assertString, describe } from "./validation.ts";
-
-/** A call of a method that listens. */
-interface IListenCall {
-  readonly method: ListeningMethod;
-  readonly args: readonly unknown[];
-}
 
 /** An element to create, once all of it is read: nothing in it is wrong. */
 export interface INewElement {
@@ -26,7 +15,8 @@ export interface INewElement {
   /** What to write in each attribute, by its name in HTML. */
   readonly attributes: ReadonlyMap<string, string>;
   readonly content: NewContent;
-  readonly listeners: readonly IListenCall[];
+  /** What `on()` takes, for each listener. */
+  readonly listeners: readonly unknown[];
 }
 
 /** An element that exists already, and moves. */
@@ -112,7 +102,7 @@ class NewElementBuilder {
   readonly #rules: IContentRules;
   readonly #attributes: Record<string, unknown>;
   readonly #content: NewContent[number][] = [];
-  readonly #listeners: IListenCall[] = [];
+  readonly #listeners: unknown[] = [];
 
   constructor(kind: KindAndType, attributes: object, rules: IContentRules) {
     this.#kind = kind;
@@ -143,10 +133,10 @@ class NewElementBuilder {
     return this;
   }
 
-  listen(method: ListeningMethod, args: readonly unknown[]): this {
-    // Only to know at once whether they are right.
-    readListening(method, args, false);
-    this.#listeners.push({ method, args });
+  on(listening: unknown): this {
+    // Only to know at once whether it is right.
+    readListening(listening, this.#kind[0], false);
+    this.#listeners.push({ ...(listening as object) });
     return this;
   }
 
@@ -160,10 +150,6 @@ class NewElementBuilder {
     };
   }
 }
-
-defineListening(NewElementBuilder.prototype, (builder, method, args) =>
-  builder.listen(method, args),
-);
 
 /**
  * Reads the kind of an element to create.
@@ -199,28 +185,16 @@ export function readByKind(
   return builder.build();
 }
 
-/** Adds a listener for each shortcut, e.g. `{ Enter: save }`. */
-function addShortcuts(builder: NewElementBuilder, handlers: unknown): void {
-  assertObject("onKeyDown", handlers);
-  for (const [shortcut, handler] of Object.entries(handlers)) {
-    if (handler !== undefined) builder.listen("onKeyDown", [shortcut, handler]);
-  }
-}
-
-/** Adds the listeners of a declaration, e.g. `{ onClick: open, onKeyDown: { Enter: save } }`. */
-function addListener(builder: NewElementBuilder, name: string, handler: unknown): void {
-  if (!isListeningMethod(name)) {
+/** Adds the listeners of a declaration, e.g. `[{ event: "click", do: open }]`. */
+function addListeners(builder: NewElementBuilder, listeners: unknown): void {
+  if (!Array.isArray(listeners)) {
     throw new TypeError(
-      `A declared element has a kind, attributes, content and on... functions, but no ${describe(name)}`,
+      `The entry on must be a list, e.g. [{ event: "click", do: open }], not ${describe(listeners)}`,
     );
   }
-  if (handler === undefined) return;
-  if (name === "onKeyDown" && typeof handler !== "function") {
-    addShortcuts(builder, handler);
-    return;
+  for (const listening of listeners as readonly unknown[]) {
+    if (listening !== undefined) builder.on(listening);
   }
-  assertFunction(name, handler);
-  builder.listen(name, [handler]);
 }
 
 /**
@@ -228,12 +202,18 @@ function addListener(builder: NewElementBuilder, name: string, handler: unknown)
  * @throws {TypeError} If any of it is wrong.
  */
 export function readDeclaration(declaration: object, rules: IContentRules): INewElement {
-  const { kind, attributes = {}, content, ...others } = declaration as Record<string, unknown>;
+  const { kind, attributes = {}, content, on, ...others } = declaration as Record<string, unknown>;
   const kindAndType = readCreatableKind(kind);
+  const [unknown] = Object.keys(others);
+  if (unknown !== undefined) {
+    throw new TypeError(
+      `A declared element has a kind, attributes, content and on, but no ${describe(unknown)}`,
+    );
+  }
   assertObject("The attributes of an element", attributes);
   const builder = new NewElementBuilder(kindAndType, attributes, rules);
   if (content !== undefined) builder.addContent(readList(content, rules));
-  for (const [name, handler] of Object.entries(others)) addListener(builder, name, handler);
+  if (on !== undefined) addListeners(builder, on);
   return builder.build();
 }
 
@@ -340,7 +320,7 @@ export interface IElementFactory {
   /** Prepares an element that exists to move in `parent`. */
   readonly take: (dom: IDomElement, parent: IDomElement) => void;
   /** Adds a listener to a new element. */
-  readonly listen: (dom: IDomElement, call: IListenCall) => void;
+  readonly listen: (dom: IDomElement, listening: unknown) => void;
 }
 
 /** What isn't an attribute in the DOM, or that has to be written in another way. */
@@ -374,7 +354,7 @@ export function createOne(factory: IElementFactory, element: INewElement): IDomE
   if (content.length > 0) dom.append(...createContent(factory, dom, content));
   // A list needs its options first.
   setValue(kind, dom as IDomValueElement, attributes.get("value"));
-  for (const call of listeners) factory.listen(dom, call);
+  for (const listening of listeners) factory.listen(dom, listening);
   return dom;
 }
 

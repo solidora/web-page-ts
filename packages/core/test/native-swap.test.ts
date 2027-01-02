@@ -659,10 +659,13 @@ describe.each([
         () => all("#save b")[0],
         () => all("#save b")[0],
       );
-      page.onClick((event) => {
-        const { target, position, button, modifiers } = event;
-        clicks.push([target.id, position, button, modifiers.shift, modifiers.control]);
-        event.skipBrowserAction();
+      page.body.on({
+        event: "click",
+        do: (event) => {
+          const { triggeringElement, position, button, modifiers } = event;
+          clicks.push([triggeringElement.id, position, button, modifiers.shift, modifiers.control]);
+          event.skipBrowserAction();
+        },
       });
       // What Firefox sends to the parent of both.
       mouse(byId("box"), "click");
@@ -689,7 +692,7 @@ describe.each([
     it("isn't a click on what the code removed, or without an id", async () => {
       await openFields();
       setAttribute(page.get("section#s"), "id", undefined);
-      const [section] = page.getAll("section");
+      const [section] = page.body.getAll("section");
       const pressed = all("i")[0];
       const prepared = await prepare(section as AnyElement, fillFields(page));
       mouse(pressed, "mousedown");

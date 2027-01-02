@@ -22,6 +22,8 @@ export interface INativeElement extends IDomElement {
   readonly parentElement: INativeElement | null;
   readonly nextElementSibling: INativeElement | null;
   readonly style: IStyles;
+  readonly offsetWidth: number;
+  readonly offsetHeight: number;
   scrollTop: number;
   scrollLeft: number;
   querySelectorAll(selector: string): ArrayLike<INativeElement>;
@@ -57,10 +59,40 @@ interface IListening {
 
 type EventClass = new (type: string, init: object) => unknown;
 
+export interface INativeBoxSize {
+  readonly inlineSize: number;
+  readonly blockSize: number;
+}
+
+interface INativeResize {
+  readonly borderBoxSize: readonly INativeBoxSize[];
+}
+
+interface INativeResizeObserver {
+  observe(dom: IDomElement, options: { readonly box: "border-box" }): void;
+  disconnect(): void;
+}
+
+interface INativeComputedStyles extends IStyles {
+  readonly writingMode: string;
+}
+
+export interface INativeSelection {
+  toString(): string;
+  getRangeAt(index: number): {
+    readonly commonAncestorContainer: IDomElement | { readonly parentElement: IDomElement | null };
+  };
+}
+
 export interface INativeWindow extends IListening {
+  readonly innerWidth: number;
+  readonly innerHeight: number;
+  readonly ResizeObserver: new (
+    callback: (entries: readonly INativeResize[]) => void,
+  ) => INativeResizeObserver;
   readonly Event: EventClass;
   readonly MouseEvent: EventClass;
-  getComputedStyle(dom: IDomElement): IStyles;
+  getComputedStyle(dom: IDomElement): INativeComputedStyles;
   requestAnimationFrame?(callback: () => void): number;
   setTimeout(callback: () => void, delay: number): unknown;
 }
@@ -71,4 +103,6 @@ export interface INativeDocument extends Unlistening, IListening {
   readonly activeElement: INativeField | null;
   /** The window that shows it. */
   readonly defaultView: INativeWindow;
+  readonly visibilityState: string;
+  getSelection(): INativeSelection | null;
 }

@@ -2,9 +2,11 @@ import { createAria, defineAttributes } from "./attributes.ts";
 import type { IAriaAttributes } from "./aria-types.ts";
 import { createClasses } from "./classes.ts";
 import type { IDomCheckableElement, IDomDocument, IDomElement, IDomValueElement } from "./dom.ts";
-import { defineListening, type IEventContext, listen } from "./events.ts";
+import { listen } from "./events.ts";
+import type { IEventListener } from "./event-types.ts";
 import type { IClasses, ICustomAttributes, IStyle } from "./facet-types.ts";
 import { createCustomAttributes, createStyle } from "./named-values.ts";
+import type { IEventContext } from "./watched-events.ts";
 import { ANY_NUMBER } from "./number-types.ts";
 import type { Placing } from "./placing.ts";
 import type {
@@ -19,7 +21,6 @@ import { assertObject, assertString, describe } from "./validation.ts";
 
 /** What an element needs from its page. */
 export interface IElementContext extends IEventContext {
-  readonly document: IDomDocument;
   readonly placing: Placing;
   /** Every element that `selector` finds in `root`. With a `filter`, it is a kind. */
   readonly elementsIn: (
@@ -200,10 +201,8 @@ class WebPageElement<TDom extends IDomElement = IDomElement> {
     return all.filter((element) => children.has(element));
   }
 
-  static {
-    defineListening(this.prototype, (element, method, args) =>
-      listen(element.dom, element.#context, method, args),
-    );
+  on(listening: unknown): IEventListener {
+    return listen(this.dom, this.#context, listening);
   }
 }
 

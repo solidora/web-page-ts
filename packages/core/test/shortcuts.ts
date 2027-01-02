@@ -8,7 +8,7 @@ export function countShortcuts(
 ): readonly Shortcut[] {
   const called: Shortcut[] = [];
   const listeners = shortcuts.map((shortcut) =>
-    page.onKeyDown(shortcut, () => called.push(shortcut)),
+    page.body.on({ event: "keyDown", key: shortcut, do: () => called.push(shortcut) }),
   );
   act();
   for (const listener of listeners) listener.dispose();

@@ -26,7 +26,7 @@ export const done: Promise<void> = scenario({
   "the actor types": () => {
     const name = page.get("input", { id: "name" });
     const values: string[] = [];
-    name.onValueChanging(({ value }) => values.push(value));
+    name.on({ event: "valueChanging", do: ({ value }) => values.push(value) });
     name.actor.type("hé🎉");
     check(values.join() === "h,hé,hé🎉", `values: got ${values.join()}`);
   },
@@ -40,9 +40,13 @@ export const done: Promise<void> = scenario({
   },
   "the actor presses a shortcut until it is disposed of": () => {
     let count = 0;
-    const listener = page.onKeyDown("ControlOrMeta+S", (event) => {
-      count++;
-      event.skipBrowserAction();
+    const listener = page.body.on({
+      event: "keyDown",
+      key: "ControlOrMeta+S",
+      do: (event) => {
+        count++;
+        event.skipBrowserAction();
+      },
     });
     check(page.actor.press("Meta+S").isBrowserActionSkipped, "prevented");
     page.actor.press("Control+S");
@@ -53,13 +57,31 @@ export const done: Promise<void> = scenario({
   "elements are added and removed": () => {
     const tasks = page.get("ul", { id: "tasks" });
     tasks.content.add("li", { "data-task": 2 }, (task) => task.withText("Call Ada"));
-    tasks.onClick("li", ({ element }) => element.remove());
+    tasks.on({
+      event: "click",
+      where: "li",
+      do: ({ listenedElement }) => listenedElement.remove(),
+    });
     tasks.getAll("li")[0]?.actor.click();
     check(tasks.content.text === "Call Ada", `tasks: got ${tasks.content.text}`);
     checkThrows(() => page.get("ul", { id: "name" }), Error, "wrong kind");
     check(page.get("ul#tasks") === tasks, "same element, by selector");
-    check(page.getAll('table, ul[id="tasks"]')[0] === tasks, "elements of two selectors");
-    checkThrows(() => page.getAll("form + li" as "li"), TypeError, "wrong selector");
+    check(page.body.getAll('table, ul[id="tasks"]')[0] === tasks, "elements of two selectors");
+    checkThrows(() => page.body.getAll("form + li" as "li"), TypeError, "wrong selector");
+  },
+  "the actor resizes, hides and leaves the page": () => {
+    const log: unknown[] = [];
+    const listeners = [
+      page.body.on({ event: "sizeChanged", do: ({ size }) => log.push(size.width) }),
+      page.body.on({ event: "visibilityChanged", do: ({ visible }) => log.push(visible) }),
+      page.on({ event: "leaving", do: ({ askToConfirm }) => askToConfirm() }),
+    ];
+    page.actor.resize({ width: 400, height: 800 });
+    page.actor.hide();
+    check(page.actor.leave().isConfirmationAsked, "asks to confirm");
+    for (const listener of listeners) listener.dispose();
+    page.actor.show();
+    check(log.join() === "400,false", `events: got ${log.join()}`);
   },
   "a new version replaces a section": async () => {
     const tasks = page.get("ul#tasks");

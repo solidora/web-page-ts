@@ -66,12 +66,9 @@ export class Placing {
     this.#factory = {
       document: context.document,
       take: (dom, parent) => this.#take(dom, parent),
-      listen: (dom, { method, args }) => {
-        const element = context.of(dom) as unknown as Record<
-          typeof method,
-          (...all: readonly unknown[]) => unknown
-        >;
-        element[method](...args);
+      listen: (dom, listening) => {
+        const element = context.of(dom) as unknown as { on(listening: unknown): void };
+        element.on(listening);
       },
     };
   }

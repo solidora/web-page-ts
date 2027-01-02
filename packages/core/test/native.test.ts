@@ -57,12 +57,12 @@ describe("native events", () => {
     const details = { ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true };
     const onKey = vi.fn();
     const onPointer = vi.fn();
-    page.onKeyDown(onKey);
-    page.onKeyUp(onKey);
-    page.onClick(onPointer);
-    page.onPointerDown(onPointer);
-    page.onPointerMove(onPointer);
-    page.onPointerUp(onPointer);
+    page.body.on({ event: "keyDown", do: onKey });
+    page.body.on({ event: "keyUp", do: onKey });
+    page.body.on({ event: "click", do: onPointer });
+    page.body.on({ event: "pointerDown", do: onPointer });
+    page.body.on({ event: "pointerMove", do: onPointer });
+    page.body.on({ event: "pointerUp", do: onPointer });
     const keyDetails = { ...details, key: "S", repeat: true };
     send(window, "save", new window.KeyboardEvent("keydown", keyDetails));
     send(window, "save", new window.KeyboardEvent("keyup", keyDetails));
@@ -71,8 +71,8 @@ describe("native events", () => {
       send(window, "save", new window.PointerEvent(type, pointer));
     }
     const common = {
-      element: undefined,
-      target: save,
+      listenedElement: page.body,
+      triggeringElement: save,
       modifiers: { control: true, alt: false, shift: true, meta: false },
       skipBrowserAction: expect.any(Function),
       stop: expect.any(Function),
@@ -86,19 +86,19 @@ describe("native events", () => {
     );
   });
 
-  it("can be prevented and stopped", () => {
+  it("can be skipped and stopped", () => {
     const { page, window } = open('<input id="name">');
     const name = page.get("input#name");
     const onPage = vi.fn();
-    page.onValueChanging(onPage);
-    page.onValueChanged(onPage);
+    page.body.on({ event: "click", do: onPage });
+    page.body.on({ event: "valueChanged", do: onPage });
     const create = (type: string): unknown =>
       new window.Event(type, { bubbles: true, cancelable: true });
-    expect(send(window, "name", create("input"))).toBe(true);
-    name.onValueChanging((event) => event.skipBrowserAction());
-    expect(send(window, "name", create("input"))).toBe(false);
+    expect(send(window, "name", create("click"))).toBe(true);
+    name.on({ event: "click", do: (event) => event.skipBrowserAction() });
+    expect(send(window, "name", create("click"))).toBe(false);
     expect(onPage).toHaveBeenCalledTimes(2);
-    name.onValueChanged((event) => event.stop());
+    name.on({ event: "valueChanged", do: (event) => event.stop() });
     expect(send(window, "name", create("change"))).toBe(true);
     expect(onPage).toHaveBeenCalledTimes(2);
   });
@@ -110,13 +110,16 @@ describe("native events", () => {
     icon.id = "icon";
     document.getElementById("save").append(icon);
     const targets: unknown[] = [];
-    page.onClick(({ target }) => targets.push(target));
+    page.body.on({
+      event: "click",
+      do: ({ triggeringElement }) => targets.push(triggeringElement),
+    });
     const click = (): unknown => new window.PointerEvent("click", { bubbles: true });
     send(window, "icon", click());
     send(window, "card", click());
     (document as unknown as { dispatchEvent(event: unknown): void }).dispatchEvent(click());
     expect(targets).toEqual([page.get("button#save"), page.body, page.body]);
-    expect(page.getAll("a")).toEqual([]);
+    expect(page.body.getAll("a")).toEqual([]);
     expect(() => page.get("a#icon")).toThrow('The element "icon" is a <a>, which has no kind');
     expect(() => page.get("p#card")).toThrow("is a <my-card>, which has no kind");
   });
@@ -125,11 +128,11 @@ describe("native events", () => {
     const { page, window } = open('<p id="p" contenteditable><svg id="svg"></svg><b></b></p>');
     const document = window.document as unknown as { dispatchEvent(event: unknown): void };
     const onClick = vi.fn();
-    page.onClick("p", onClick);
+    page.body.on({ event: "click", where: "p", do: onClick });
     document.dispatchEvent(new window.PointerEvent("click"));
     expect(onClick).not.toHaveBeenCalled();
     const onValueChanging = vi.fn();
-    page.onValueChanging(onValueChanging);
+    page.body.on({ event: "valueChanging", do: onValueChanging });
     send(window, "p", new window.Event("input", { bubbles: true }));
     expect(onValueChanging.mock.calls[0][0]).not.toHaveProperty("value");
     const p = page.get("p#p");
@@ -151,10 +154,10 @@ describe("native events", () => {
   it("ignore a key without a name, which Chrome sends when it fills a field", () => {
     const { page, window } = open('<input id="name">');
     const onKey = vi.fn();
-    page.onKeyDown(onKey);
-    page.onKeyDown("Enter", onKey);
-    page.onKeyDown("S", onKey);
-    page.onKeyUp(onKey);
+    page.body.on({ event: "keyDown", do: onKey });
+    page.body.on({ event: "keyDown", key: "Enter", do: onKey });
+    page.body.on({ event: "keyDown", key: "S", do: onKey });
+    page.body.on({ event: "keyUp", do: onKey });
     send(window, "name", new window.Event("keydown", { bubbles: true }));
     send(window, "name", new window.Event("keyup", { bubbles: true }));
     expect(onKey).not.toHaveBeenCalled();

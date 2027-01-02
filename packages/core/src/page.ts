@@ -2,7 +2,8 @@ import type { IAddonHost } from "./addon.ts";
 import { ancestryOf, isElement } from "./ancestry.ts";
 import type { IDomDocument, IDomElement } from "./dom.ts";
 import { createElement, type IElementContext } from "./element.ts";
-import { defineListening, listen, noteOpen } from "./events.ts";
+import { listenToLeaving, noteOpen } from "./events.ts";
+import type { IEventListener } from "./event-types.ts";
 import { releaseAttributes } from "./held-attributes.ts";
 import { kindOf, tagNameOf } from "./kinds.ts";
 import type { NewContent } from "./new-elements.ts";
@@ -26,6 +27,7 @@ import type {
   WebPageElements,
 } from "./types.ts";
 import { assertFunction, assertName, assertObject, describe } from "./validation.ts";
+import type { IPageView } from "./view.ts";
 
 /** What makes a page of a document. */
 export interface IPageSettings {
@@ -34,6 +36,7 @@ export interface IPageSettings {
   /** Adds what only the elements of a mode have. */
   readonly complete?: (element: AnyElement) => void;
   readonly stage: ISwapStage;
+  readonly view: IPageView;
   /** What the body contains at first, instead of what is there. */
   readonly initialBody: NewContent | undefined;
 }
@@ -86,13 +89,15 @@ function bodyOf({ body }: IDomDocument): IDomElement {
 class Elements implements IElementContext {
   readonly isMac: boolean;
   readonly document: IDomDocument;
+  readonly view: IPageView;
   readonly #complete: IPageSettings["complete"];
   readonly #stage: ISwapStage;
   readonly placing: Placing;
   readonly #known = new WeakMap<IDomElement, AnyElement>();
 
-  constructor(document: IDomDocument, { isMac, complete, stage }: IPageSettings) {
+  constructor(document: IDomDocument, { isMac, complete, stage, view }: IPageSettings) {
     this.document = document;
+    this.view = view;
     this.#stage = stage;
     this.isMac = isMac;
     this.#complete = complete;
@@ -135,7 +140,7 @@ class Elements implements IElementContext {
   };
 
   readonly elementsIn = (
-    root: Pick<IDomElement, "getElementsByTagName">,
+    root: IDomElement,
     selector: string,
     filter: IElementFilter | undefined,
   ): readonly AnyElement[] => {
@@ -166,9 +171,9 @@ class Elements implements IElementContext {
     readSelectors(selector).some((parts) => isSelected(dom, parts));
 
   /** What the code of `root` can find: a version that waits only finds its own elements. */
-  #isWantedIn(root: unknown): (dom: IDomElement) => boolean {
+  #isWantedIn(root: IDomElement): (dom: IDomElement) => boolean {
     const { isConcealed } = this.#stage;
-    if (isElement(root) && isConcealed(root)) return () => true;
+    if (isConcealed(root)) return () => true;
     return (dom) => !isConcealed(dom);
   }
 
@@ -238,16 +243,11 @@ class WebPage {
     return this.#elements.of(kind, dom);
   };
 
-  readonly getAll = (selector: string, filter?: IElementFilter): readonly AnyElement[] =>
-    this.#elements.elementsIn(this.#document, selector, filter);
-
   readonly create = (...args: readonly unknown[]): AnyElement =>
     this.#elements.placing.create(args);
 
-  static {
-    defineListening(this.prototype, (page, method, args) =>
-      listen(page.#document, page.#elements, method, args),
-    );
+  on(listening: unknown): IEventListener {
+    return listenToLeaving(this.#elements, listening);
   }
 }
 
